@@ -11,16 +11,16 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   annotations:
-    image.toolkit.fluxcd.io/image-ref: trivy   # informational only; no Flux controller reads this annotation
-  name: aqua               # the HelmRelease's name (the Helm release itself is "trivy-operator", below)
+    image.toolkit.fluxcd.io/image-ref: trivy # informational only; no Flux controller reads this annotation
+  name: aqua # the HelmRelease's name (the Helm release itself is "trivy-operator", below)
   namespace: compliance
 spec:
-  interval: 1h             # how often Flux checks the release against git
+  interval: 1h # how often Flux checks the release against git
   releaseName: trivy-operator
   chart:
     spec:
       chart: trivy-operator
-      version: ">=0.32.1"   # no upper limit: new chart versions install automatically (live: 0.38.1). FLUX_TODO.md #2
+      version: ">=0.32.1" # no upper limit: new chart versions install automatically (live: 0.38.1). FLUX_TODO.md #2
       sourceRef:
         kind: HelmRepository
         name: aqua
@@ -37,38 +37,35 @@ spec:
       scannerReportTTL: 168h
     # Compliance reports stay on reportType: summary (chart default; the Grafana
     # Security Posture dashboard uses the summary counts).
-    resources:               # the operator pod itself (not the scan Jobs)
+    resources: # the operator pod itself (not the scan Jobs)
       requests:
         cpu: 100m
         memory: 512Mi
       limits:
         cpu: 1
         memory: 1536Mi
-    trivy:                     # settings for the scanner used inside each scan Job
-      serverURL: "http://trivy-server.compliance.svc:4954"   # the trivy-server release below (holds the vulnerability DB)
-      resources:             # per scan Job (M = megabytes, decimal; Mi = mebibytes)
+    trivy: # settings for the scanner used inside each scan Job
+      serverURL: "http://trivy-server.compliance.svc:4954" # the trivy-server release below (holds the vulnerability DB)
+      resources: # per scan Job (M = megabytes, decimal; Mi = mebibytes)
         requests:
           cpu: 100m
           memory: 200M
         limits:
           cpu: 500m
           memory: 500M
-      mode: ClientServer     # scan Jobs ask trivy-server instead of each downloading the ~1 GB DB (Standalone)
-      ignoreUnfixed: true    # only report CVEs that have a fixed version available (actionable ones)
+      mode: ClientServer # scan Jobs ask trivy-server instead of each downloading the ~1 GB DB (Standalone)
+      ignoreUnfixed: true # only report CVEs that have a fixed version available (actionable ones)
       image:
         repository: aquasec/trivy
         # Pinned, and kept the same as trivy-server's tag below (client and server should run
         # the same Trivy version). Both lines follow ImagePolicy trivy-policy, so they move together.
-        tag: "0.76.2" # {"$imagepolicy": "flux-system:trivy-policy:tag"}
-    serviceMonitor:          # let Prometheus scrape the trivy_* metrics (used by Grafana dashboards)
+        tag: "0.77.0" # {"$imagepolicy": "flux-system:trivy-policy:tag"}
+    serviceMonitor: # let Prometheus scrape the trivy_* metrics (used by Grafana dashboards)
       enabled: true
       namespace: compliance
       labels:
-        release: prometheus-community   # Prometheus only picks up ServiceMonitors with this label
-
-
+        release: prometheus-community # Prometheus only picks up ServiceMonitors with this label
 ---
-
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 # trivy-server: holds Trivy's vulnerability database (downloaded and refreshed from
@@ -81,17 +78,17 @@ spec:
   chart:
     spec:
       chart: trivy
-      version: "0.25.0"     # pinned (the chart for the trivy server)
+      version: "0.25.0" # pinned (the chart for the trivy server)
       sourceRef:
         kind: HelmRepository
         name: aqua
         namespace: flux-system
   values:
-    fullnameOverride: trivy-server   # fixed object names, so serverURL above stays valid
+    fullnameOverride: trivy-server # fixed object names, so serverURL above stays valid
     image:
-      tag: "0.76.2" # {"$imagepolicy": "flux-system:trivy-policy:tag"}
+      tag: "0.77.0" # {"$imagepolicy": "flux-system:trivy-policy:tag"}
     server:
-      enabled: true          # run Trivy in server mode (listens on 4954)
+      enabled: true # run Trivy in server mode (listens on 4954)
     resources:
       requests:
         cpu: 200m
@@ -99,71 +96,8 @@ spec:
       limits:
         cpu: 1000m
         memory: 2Gi
-    podSecurityContext:      # run as container_user (1001:1004), which owns /home/server/docker/trivy
+    podSecurityContext: # run as container_user (1001:1004), which owns /home/server/docker/trivy
       runAsUser: 1001
       runAsGroup: 1004
       fsGroup: 1004
       runAsNonRoot: true
-
-
-
----
-
-# Kubescape disabled 2026-11-14: Trivy covers images + config. To re-enable, uncomment this block,
-# the kubescape HelmRepository (helmrepo.yaml), move archive/compliance/kubescape-pv.yaml +
-# kubescape-servicemonitor.yaml back here and list them in kustomization.yaml. (Headlamp, which had the
-# headlamp_kubescape plugin, was removed 2026-11-25).
-# apiVersion: helm.toolkit.fluxcd.io/v2
-# kind: HelmRelease
-# metadata:
-#   name: kubescape
-#   namespace: compliance
-# spec:
-#   interval: 1h
-#   chart:
-#     spec:
-#       chart: kubescape-operator
-#       version: "1.30.7"
-#       sourceRef:
-#         kind: HelmRepository
-#         name: kubescape
-#         namespace: flux-system
-#   values:
-#     ksNamespace: compliance
-#     certificates:
-#       strategy: initContainer
-#     clusterName: "kubernetes" 
-#     capabilities:
-#       configurationScan: enable
-#       continuousScan: disable
-#       vulnerabilityScan: disable
-#       runtimeObservability: disable
-#       # Config scanning only. Trivy already does SBOMs and vulnerabilities;
-#       # these extras cost ~340 MB/min of disk writes and nothing used them.
-#       relevancy: disable
-#       nodeSbomGeneration: disable
-#       networkPolicyService: disable
-#       nodeProfileService: disable
-#       seccompProfileService: disable
-#       httpDetection: disable
-#       networkEventsStreaming: disable
-#       # Light exporter that reads stored scan results (no scanning) for Grafana.
-#       prometheusExporter: enable
-#     prometheusExporter:
-#       enableWorkloadMetrics: true
-#     operator:
-#       resources:
-#         requests:
-#           cpu: 100m
-#           memory: 128Mi
-#         limits:
-#           cpu: 250m
-#           memory: 512Mi
-#     nodeAgent:
-#       resources:
-#         requests:
-#           cpu: 100m
-#           memory: 256Mi
-#         limits:
-#           cpu: 500m
-#           memory: 1Gi
