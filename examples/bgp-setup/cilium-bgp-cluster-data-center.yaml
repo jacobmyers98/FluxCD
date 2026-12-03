@@ -1,0 +1,44 @@
+apiVersion: cilium.io/v2
+kind: CiliumBGPClusterConfig
+metadata: { name: rack-1 }
+spec:
+  nodeSelector: { matchLabels: { rack: "1" } }
+  bgpInstances:
+  - name: main
+    localASN: 65001
+    peers:
+    - { name: tor-1a, peerASN: 65101, peerAddress: 10.10.1.2, peerConfigRef: { name: tor } }
+    - { name: tor-1b, peerASN: 65101, peerAddress: 10.10.1.3, peerConfigRef: { name: tor } }
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPClusterConfig
+metadata: { name: rack-2 }
+spec:
+  nodeSelector: { matchLabels: { rack: "2" } }
+  bgpInstances:
+  - name: main
+    localASN: 65001
+    peers:
+    - { name: tor-2a, peerASN: 65102, peerAddress: 10.10.2.2, peerConfigRef: { name: tor } }
+    - { name: tor-2b, peerASN: 65102, peerAddress: 10.10.2.3, peerConfigRef: { name: tor } }
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPPeerConfig
+metadata: { name: tor }
+spec:
+  timers: { holdTimeSeconds: 9, keepAliveTimeSeconds: 3 }   # faster failover than 90s
+  gracefulRestart: { enabled: true }                         # survive agent restarts
+  families:
+  - afi: ipv4
+    safi: unicast
+    advertisements: { matchLabels: { advertise: bgp } }
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPAdvertisement
+metadata: { name: pods-and-lbs, labels: { advertise: bgp } }
+spec:
+  advertisements:
+  - advertisementType: PodCIDR
+  - advertisementType: Service
+    service: { addresses: [LoadBalancerIP] }
+    selector: { matchExpressions: [{ key: bgp, operator: NotIn, values: ["off"] }] }
