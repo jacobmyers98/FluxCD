@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
       - name: snapotter
-        image: snapotter/snapotter:2.3.0 # {"$imagepolicy": "flux-system:snapotter-policy"}
+        image: snapotter/snapotter:2.4.0 # {"$imagepolicy": "flux-system:snapotter-policy"}
         ports:
         - containerPort: 1349
         resources:
@@ -35,16 +35,14 @@ spec:
         hostPath:
           path: /home/server/docker/snapotter
           type: DirectoryOrCreate
-
 ---
-
 apiVersion: v1
 kind: Service
 metadata:
   name: port-service-snapotter
   namespace: infrastructure
 spec:
-  type: ClusterIP   # reached via the HTTPS Ingress; was NodePort 30014 until 2026-11-25
+  type: ClusterIP # reached via the HTTPS Ingress; was NodePort 30014 until 2026-11-25
   selector:
     app: snapotter
   ports:
