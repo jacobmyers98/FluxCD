@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
       - name: mealie
-        image: ghcr.io/mealie-recipes/mealie:v3.31.0 # {"$imagepolicy": "flux-system:mealie-policy"}
+        image: ghcr.io/mealie-recipes/mealie:v3.32.0 # {"$imagepolicy": "flux-system:mealie-policy"}
         ports:
         - containerPort: 9000
         env:
@@ -67,9 +67,7 @@ spec:
         hostPath:
           path: /home/server/docker/mealie
           type: DirectoryOrCreate
-
 ---
-
 apiVersion: v1
 kind: Service
 metadata:
