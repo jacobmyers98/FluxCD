@@ -1,12 +1,12 @@
 # Base = the parts of the backtester that are the same everywhere. overlays/home adds the
 # things specific to this server (the PV on gameserver and the Ingress). Flux applies the
-# overlay (apps/dev/kustomization.yaml lists backtest/overlays/home).
+# overlay (apps/infrastructure/kustomization.yaml lists backtest/overlays/home; was apps/dev until 2026-12-04).
 # Source of truth: the backtester repo's k8s/ folder, copied here with
-#   rsync -a --delete --exclude README.md k8s/ ../FluxCD/apps/dev/backtest/
+#   rsync -a --delete --exclude README.md k8s/ ../FluxCD/apps/infrastructure/backtest/
 # so edit it there, not in the FluxCD copy.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: dev                  # put every object below into the dev namespace
+namespace: infrastructure       # put every object below into the infrastructure namespace (dev until 2026-12-04)
 labels:                         # add this label to every object (handy: kubectl get all -l app.kubernetes.io/part-of=backtester)
   - pairs: {app.kubernetes.io/part-of: backtester}
 resources:

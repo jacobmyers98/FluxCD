@@ -18,4 +18,5 @@ resources:
   - searxng.yaml          # private web search used by n8n (n8n's credential uses the short name "searxng")
   - mongodb.yaml          # database for n8n workflows' memory/data (credential uses "mongodb"; NodePort 30027)
   - secret.mongodb.yaml   # MongoDB root + n8n user logins (SOPS)
+  - backtest/overlays/home # backtester (kustomize overlay; source = backtester repo k8s/, rsync it here). From dev 2026-12-04
   - backup-cron.yaml      # nightly copy of the Immich photos to /mnt/backup (the rest is in the weekly server backup)

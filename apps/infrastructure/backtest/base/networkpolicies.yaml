@@ -2,7 +2,7 @@
 # CiliumNetworkPolicies in apps/network). Rules from all policies that select a pod add up.
 # podSelector picks the pods a policy applies to; policyTypes says which directions it
 # locks down: once a direction is listed, only traffic matched by some rule is allowed.
-# Shares namespace `dev` with other apps, so "default deny" is scoped to backtester pods only.
+# Shares namespace `infrastructure` with other apps, so "default deny" is scoped to backtester pods only.
 # Every backtester pod is denied unless a policy below allows it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -61,9 +61,7 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - namespaceSelector:        # n8n moved to the infrastructure namespace (2026-12-04)
-            matchLabels: {kubernetes.io/metadata.name: infrastructure}
-          podSelector:
+        - podSelector:              # n8n (same namespace)
             matchLabels: {app: n8n}
       ports:
         - {protocol: TCP, port: 8000}
@@ -79,9 +77,7 @@ spec:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
     - to:
-        - namespaceSelector:        # n8n moved to the infrastructure namespace (2026-12-04)
-            matchLabels: {kubernetes.io/metadata.name: infrastructure}
-          podSelector:
+        - podSelector:              # n8n (same namespace)
             matchLabels: {app: n8n}
       ports:
         - {protocol: TCP, port: 5678}

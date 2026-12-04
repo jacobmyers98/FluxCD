@@ -1,7 +1,7 @@
 # Backtest API: n8n queues backtests/sweeps here (app/api.py, :8000). Runs one at a time, each in a child process.
 # Web UI (app/webui.py, :8080) runs in the same process: https://backtest.waffle-systems.com/ (no login; LAN / Tailscale only).
 # Token: secret `backtest-api` key API_TOKEN (created by hand, like alpaca-creds):
-#   kubectl -n dev create secret generic backtest-api --from-literal=API_TOKEN="$(openssl rand -hex 32)"
+#   kubectl -n infrastructure create secret generic backtest-api --from-literal=API_TOKEN="$(openssl rand -hex 32)"
 apiVersion: apps/v1
 kind: Deployment
 metadata:

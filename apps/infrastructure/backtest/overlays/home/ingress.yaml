@@ -6,7 +6,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: report-web
-  namespace: dev
+  namespace: infrastructure
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod   # cert-manager sees this and gets a Let's Encrypt cert into backtest-tls
 spec:

@@ -17,7 +17,7 @@
 #   3. the app's pods must allow traffic from the ingress in the namespace's Cilium policy
 #      (cilium-network-mTLS.yaml). The domain has no public DNS: these sites only work on the
 #      LAN or over Tailscale (with split DNS).
-# Not here: backtest.waffle-systems.com (apps/dev/backtest/overlays/home/ingress.yaml).
+# Not here: backtest.waffle-systems.com (apps/infrastructure/backtest/overlays/home/ingress.yaml).
 
 # ---- kube-system: Hubble UI (Cilium network flows) ----
 apiVersion: networking.k8s.io/v1

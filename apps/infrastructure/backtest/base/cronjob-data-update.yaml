@@ -1,7 +1,7 @@
 # Daily market-data refresh: downloads the latest 1-minute bars for QQQ / SPY / IWM from
 # Alpaca into /data (the backtest-data volume), plus the volatility indexes and T-bill
 # rates used by the options simulator. Backtests then read these files.
-# Check runs: kubectl -n dev get jobs -l app.kubernetes.io/component=downloader
+# Check runs: kubectl -n infrastructure get jobs -l app.kubernetes.io/component=downloader
 apiVersion: batch/v1
 kind: CronJob
 metadata:

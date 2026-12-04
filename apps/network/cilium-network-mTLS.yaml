@@ -488,8 +488,8 @@ spec:
 ---
 
 # 9: n8n pods (namespace infrastructure since 2026-12-04, was dev; its sandbox, SearXNG and
-# MongoDB aren't selected here, so only the mTLS rule applies to them; the backtester in dev
-# has its own NetworkPolicies in apps/dev/backtest). Incoming: internet/LAN,
+# MongoDB aren't selected here, so only the mTLS rule applies to them; the backtester (also
+# infrastructure since 2026-12-04) has its own NetworkPolicies in apps/infrastructure/backtest). Incoming: internet/LAN,
 # node and Ingress (forms, webhooks, UI), Homarr and Mealie (infrastructure; Mealie calls Ollama in the n8n pod),
 # Tailscale, and the backtest API on 5678 only (run-finished callbacks).
 # No egress rules, so n8n's outgoing traffic is not restricted.
@@ -527,7 +527,7 @@ spec:
   # backtest-api posts finished runs to n8n's webhooks
   - fromEndpoints:
     - matchLabels:
-        k8s:io.kubernetes.pod.namespace: dev
+        k8s:io.kubernetes.pod.namespace: infrastructure
         app.kubernetes.io/name: backtester
         app.kubernetes.io/component: api
     toPorts:

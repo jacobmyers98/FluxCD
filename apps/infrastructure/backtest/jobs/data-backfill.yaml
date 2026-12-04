@@ -5,7 +5,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: data-backfill
-  namespace: dev
+  namespace: infrastructure
   labels: {app.kubernetes.io/name: backtester, app.kubernetes.io/component: downloader}
 spec:
   backoffLimit: 0                    # don't retry automatically (a failed backfill is investigated by hand)

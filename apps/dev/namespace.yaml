@@ -1,5 +1,5 @@
-# The dev namespace: backtester, devbox VM, GitHub Actions runners (arc-runner folder).
-# (n8n + Ollama, its sandbox, SearXNG and MongoDB moved to infrastructure on 2026-12-04.)
+# The dev namespace: devbox VM, GitHub Actions runners (arc-runner folder).
+# (n8n + Ollama, its sandbox, SearXNG, MongoDB and the backtester moved to infrastructure on 2026-12-04.)
 # Moved here from apps/admin-namespaces on 2026-11-18.
 #
 # Deleting a Namespace deletes EVERYTHING inside it. The prune: disabled annotation stops Flux
