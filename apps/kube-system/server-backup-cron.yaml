@@ -10,8 +10,8 @@ metadata:
   name: weekly-server-backup
   namespace: kube-system
 spec:
-  schedule: "0 2 * * 0"        # Sundays 02:00 (before the 03:00 etcd backup)
-  concurrencyPolicy: Forbid    # never start a second backup while one is still running
+  schedule: "0 2 * * 0" # Sundays 02:00 (before the 03:00 etcd backup)
+  concurrencyPolicy: Forbid # never start a second backup while one is still running
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 1
   jobTemplate:
@@ -20,49 +20,49 @@ spec:
         spec:
           containers:
           - name: backup-runner
-            image: alpine:3.24.4 # {"$imagepolicy": "flux-system:alpine-policy"}
+            image: alpine:3.25.0 # {"$imagepolicy": "flux-system:alpine-policy"}
             command: ["/bin/sh", "-c"]
             args:
-              - |
-                set -eu   # any failed step fails the Job (before, a failed rsync still looked like a success)
+            - |
+              set -eu   # any failed step fails the Job (before, a failed rsync still looked like a success)
 
-                SRC="/home/server"
-                DEST="/mnt/backup/server-backup-$(date +%F)"
+              SRC="/home/server"
+              DEST="/mnt/backup/server-backup-$(date +%F)"
 
-                # Refuse to run if the backup HDD isn't mounted. Then /mnt/backup is just an empty
-                # folder on the root SSD (same filesystem as /home/server), and a full copy would fill it.
-                if [ "$(stat -c %d /mnt/backup)" = "$(stat -c %d "$SRC")" ]; then
-                  echo "ERROR: /mnt/backup is on the same filesystem as $SRC; is the backup HDD mounted?" >&2
-                  exit 1
-                fi
+              # Refuse to run if the backup HDD isn't mounted. Then /mnt/backup is just an empty
+              # folder on the root SSD (same filesystem as /home/server), and a full copy would fill it.
+              if [ "$(stat -c %d /mnt/backup)" = "$(stat -c %d "$SRC")" ]; then
+                echo "ERROR: /mnt/backup is on the same filesystem as $SRC; is the backup HDD mounted?" >&2
+                exit 1
+              fi
 
-                # Install rsync on the fly
-                apk add --no-cache rsync
+              # Install rsync on the fly
+              apk add --no-cache rsync
 
-                # Create destination folder
-                mkdir -p "$DEST"
+              # Create destination folder
+              mkdir -p "$DEST"
 
-                # Run rsync
-                echo "Starting rsync from $SRC to $DEST..."
-                rsync -a --delete "$SRC/" "$DEST/"
+              # Run rsync
+              echo "Starting rsync from $SRC to $DEST..."
+              rsync -a --delete "$SRC/" "$DEST/"
 
-                # Keep the newest 3 copies (names sort by date), delete the rest
-                echo "Keeping the newest 3 backups, deleting older ones..."
-                ls -1d /mnt/backup/server-backup-* | sort -r | tail -n +4 | while read -r old; do
-                  echo "  deleting $old"
-                  rm -rf "$old"
-                done
+              # Keep the newest 3 copies (names sort by date), delete the rest
+              echo "Keeping the newest 3 backups, deleting older ones..."
+              ls -1d /mnt/backup/server-backup-* | sort -r | tail -n +4 | while read -r old; do
+                echo "  deleting $old"
+                rm -rf "$old"
+              done
 
-                # Log the backup time
-                echo "Backup completed on $(date)" >> /var/log/weekly-backup.log
+              # Log the backup time
+              echo "Backup completed on $(date)" >> /var/log/weekly-backup.log
             volumeMounts:
             - name: source-data
               mountPath: /home/server
-              readOnly: true        # the backup can never change the source
+              readOnly: true # the backup can never change the source
             - name: backup-storage
               mountPath: /mnt/backup
             - name: log-storage
-              mountPath: /var/log   # so the "Backup completed" line lands in the host's /var/log/weekly-backup.log
+              mountPath: /var/log # so the "Backup completed" line lands in the host's /var/log/weekly-backup.log
           restartPolicy: OnFailure
           volumes:
           # hostPath = folders on the server itself. "Directory" = must already exist (the pod

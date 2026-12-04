@@ -31,36 +31,36 @@ metadata:
   name: etcd-backup
   namespace: kube-system
 spec:
-  schedule: "0 3 * * 0"  # Sundays 03:00. No timeZone set, so it's the controller's time zone (UTC)
-  concurrencyPolicy: Forbid        # never two snapshots at once (both would write incoming.db)
-  successfulJobsHistoryLimit: 1    # keep only the last successful Job (and its logs)
-  failedJobsHistoryLimit: 1        # a failed Job stays visible: `kubectl -n kube-system get jobs`
+  schedule: "0 3 * * 0" # Sundays 03:00. No timeZone set, so it's the controller's time zone (UTC)
+  concurrencyPolicy: Forbid # never two snapshots at once (both would write incoming.db)
+  successfulJobsHistoryLimit: 1 # keep only the last successful Job (and its logs)
+  failedJobsHistoryLimit: 1 # a failed Job stays visible: `kubectl -n kube-system get jobs`
   jobTemplate:
     spec:
-      backoffLimit: 3              # retry a failing pod up to 3 times, then mark the Job Failed
-      activeDeadlineSeconds: 1800  # whole Job incl. retries; a snapshot normally takes ~30 s
+      backoffLimit: 3 # retry a failing pod up to 3 times, then mark the Job Failed
+      activeDeadlineSeconds: 1800 # whole Job incl. retries; a snapshot normally takes ~30 s
       template:
         spec:
-          restartPolicy: Never     # a failed step = a new pod (counts against backoffLimit)
+          restartPolicy: Never # a failed step = a new pod (counts against backoffLimit)
           securityContext:
-            runAsUser: 0           # root, to read the client key and write to the root-owned HDD folder
+            runAsUser: 0 # root, to read the client key and write to the root-owned HDD folder
           nodeSelector:
-            kubernetes.io/hostname: gameserver   # the control-plane node, where etcd runs
-          hostNetwork: true        # share the node's network so 127.0.0.1:2379 is etcd
+            kubernetes.io/hostname: gameserver # the control-plane node, where etcd runs
+          hostNetwork: true # share the node's network so 127.0.0.1:2379 is etcd
           initContainers:
-          - name: check-disk         # same check as weekly-server-backup (server-backup-cron.yaml)
-            image: alpine:3.24.4 # {"$imagepolicy": "flux-system:alpine-policy"}
+          - name: check-disk # same check as weekly-server-backup (server-backup-cron.yaml)
+            image: alpine:3.25.0 # {"$imagepolicy": "flux-system:alpine-policy"}
             command: ["/bin/sh", "-c"]
             args:
-              - |
-                if [ "$(stat -c %d /backup)" = "$(stat -c %d /host-mnt)" ]; then
-                  echo "ERROR: /mnt/backup/etcd is on the root filesystem; is the backup HDD mounted?" >&2
-                  exit 1
-                fi
-                echo "backup HDD mounted"
+            - |
+              if [ "$(stat -c %d /backup)" = "$(stat -c %d /host-mnt)" ]; then
+                echo "ERROR: /mnt/backup/etcd is on the root filesystem; is the backup HDD mounted?" >&2
+                exit 1
+              fi
+              echo "backup HDD mounted"
             resources:
-              requests: { cpu: 10m, memory: 16Mi }
-              limits: { cpu: 100m, memory: 32Mi }
+              requests: {cpu: 10m, memory: 16Mi}
+              limits: {cpu: 100m, memory: 32Mi}
             volumeMounts:
             - name: backup-storage
               mountPath: /backup
@@ -73,21 +73,21 @@ spec:
             # (kubectl -n kube-system get pod -l component=etcd -o jsonpath='{..image}').
             image: registry.k8s.io/etcd:3.7.0-0
             command:
-              - etcdctl
-              - --endpoints=https://127.0.0.1:2379
-              - --cacert=/certs/ca.crt
-              - --cert=/certs/client.crt
-              - --key=/certs/client.key
-              - --command-timeout=10m
-              - snapshot
-              - save
-              - /backup/incoming.db
+            - etcdctl
+            - --endpoints=https://127.0.0.1:2379
+            - --cacert=/certs/ca.crt
+            - --cert=/certs/client.crt
+            - --key=/certs/client.key
+            - --command-timeout=10m
+            - snapshot
+            - save
+            - /backup/incoming.db
             resources:
-              requests: { cpu: 50m, memory: 64Mi }
-              limits: { cpu: 500m, memory: 512Mi }
+              requests: {cpu: 50m, memory: 64Mi}
+              limits: {cpu: 500m, memory: 512Mi}
             volumeMounts:
             - name: etcd-certs
-              mountPath: /certs      # ca.crt, client.crt, client.key
+              mountPath: /certs # ca.crt, client.crt, client.key
               readOnly: true
             - name: backup-storage
               mountPath: /backup
@@ -95,43 +95,43 @@ spec:
             image: registry.k8s.io/etcd:3.7.0-0
             command: ["etcdutl", "snapshot", "status", "/backup/incoming.db", "-w", "table"]
             resources:
-              requests: { cpu: 50m, memory: 64Mi }
-              limits: { cpu: 500m, memory: 512Mi }
+              requests: {cpu: 50m, memory: 64Mi}
+              limits: {cpu: 500m, memory: 512Mi}
             volumeMounts:
             - name: backup-storage
               mountPath: /backup
           containers:
           - name: rotate
-            image: alpine:3.24.4 # {"$imagepolicy": "flux-system:alpine-policy"}
+            image: alpine:3.25.0 # {"$imagepolicy": "flux-system:alpine-policy"}
             command: ["/bin/sh", "-c"]
             args:
-              - |
-                set -eu
-                cd /backup
-                name="etcd-$(date +%F_%H%M).db"
-                mv incoming.db "$name"
-                echo "saved $name ($(du -h "$name" | cut -f1))"
-                # leftovers from runs that died mid-snapshot
-                find . -maxdepth 1 -name '*.part' -print -delete
-                # keep ~8 weeks of snapshots
-                find . -maxdepth 1 -name 'etcd-*.db' -mtime +56 -print -delete
-                echo "snapshots now:"
-                ls -lh etcd-*.db
+            - |
+              set -eu
+              cd /backup
+              name="etcd-$(date +%F_%H%M).db"
+              mv incoming.db "$name"
+              echo "saved $name ($(du -h "$name" | cut -f1))"
+              # leftovers from runs that died mid-snapshot
+              find . -maxdepth 1 -name '*.part' -print -delete
+              # keep ~8 weeks of snapshots
+              find . -maxdepth 1 -name 'etcd-*.db' -mtime +56 -print -delete
+              echo "snapshots now:"
+              ls -lh etcd-*.db
             resources:
-              requests: { cpu: 10m, memory: 16Mi }
-              limits: { cpu: 200m, memory: 64Mi }
+              requests: {cpu: 10m, memory: 16Mi}
+              limits: {cpu: 200m, memory: 64Mi}
             volumeMounts:
             - name: backup-storage
               mountPath: /backup
           volumes:
-          - name: host-mnt             # /mnt on the root SSD; only used by check-disk to compare filesystems
+          - name: host-mnt # /mnt on the root SSD; only used by check-disk to compare filesystems
             hostPath:
               path: /mnt
               type: Directory
           - name: etcd-certs
             secret:
-              secretName: etcd-certs   # apps/kube-system/secret.etcd-backup.yaml (SOPS)
+              secretName: etcd-certs # apps/kube-system/secret.etcd-backup.yaml (SOPS)
           - name: backup-storage
             hostPath:
-              path: /mnt/backup/etcd   # backup HDD; type Directory = must already exist (the folder
-              type: Directory          # is on the HDD, so this alone fails when it's unmounted; check-disk covers the rest)
+              path: /mnt/backup/etcd # backup HDD; type Directory = must already exist (the folder
+              type: Directory # is on the HDD, so this alone fails when it's unmounted; check-disk covers the rest)

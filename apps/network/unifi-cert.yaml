@@ -14,41 +14,39 @@ metadata:
   name: udm-tls
   namespace: kube-system
 spec:
-  secretName: udm-tls          # where cert-manager writes tls.crt / tls.key (mounted by the CronJob)
+  secretName: udm-tls # where cert-manager writes tls.crt / tls.key (mounted by the CronJob)
   dnsNames:
     - unifi.waffle-systems.com
-  issuerRef:                   # who signs it: the Let's Encrypt issuer in apps/network/cluster-issuer.yaml
+  issuerRef: # who signs it: the Let's Encrypt issuer in apps/network/cluster-issuer.yaml
     name: letsencrypt-prod
     kind: ClusterIssuer
   privateKey:
     algorithm: RSA
     size: 2048
-    rotationPolicy: Always     # new private key on every renewal (not just a new cert)
-
+    rotationPolicy: Always # new private key on every renewal (not just a new cert)
 ---
-
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: udm-cert-push
   namespace: kube-system
 spec:
-  schedule: "0 4 * * *"         # daily 04:00; usually just prints "cert unchanged"
-  concurrencyPolicy: Forbid     # never two pushes at once
+  schedule: "0 4 * * *" # daily 04:00; usually just prints "cert unchanged"
+  concurrencyPolicy: Forbid # never two pushes at once
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      backoffLimit: 1           # one retry, then give up until tomorrow
+      backoffLimit: 1 # one retry, then give up until tomorrow
       template:
         spec:
           restartPolicy: Never
           containers:
             - name: push
-              image: alpine:3.24.4 # {"$imagepolicy": "flux-system:alpine-policy"}
+              image: alpine:3.25.0 # {"$imagepolicy": "flux-system:alpine-policy"}
               env:
                 - name: UDM
-                  value: "192.168.1.1"   # the UDM Pro
+                  value: "192.168.1.1" # the UDM Pro
               # Script: compare the cert's hash with the one on the UDM; if different, back up
               # the old cert/key, write the new ones over SSH and restart unifi-core (the UDM's
               # web UI service). StrictHostKeyChecking=yes + known_hosts = refuse to talk to an
@@ -82,4 +80,4 @@ spec:
             - name: ssh
               secret:
                 secretName: udm-ssh
-                defaultMode: 0400   # private key readable only by the owner (ssh refuses looser modes)
+                defaultMode: 0400 # private key readable only by the owner (ssh refuses looser modes)

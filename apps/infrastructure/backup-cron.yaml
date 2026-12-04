@@ -27,53 +27,53 @@ metadata:
   name: infrastructure-backup
   namespace: infrastructure
 spec:
-  schedule: "30 4 * * *"       # daily 04:30 (after Immich's 02:00 DB dump, the Sunday 02:00 server
-  timeZone: America/Denver     # backup and the Sunday 03:00 etcd backup)
+  schedule: "30 4 * * *" # daily 04:30 (after Immich's 02:00 DB dump, the Sunday 02:00 server
+  timeZone: America/Denver # backup and the Sunday 03:00 etcd backup)
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 2
   jobTemplate:
     spec:
       backoffLimit: 1
-      activeDeadlineSeconds: 21600   # 6 h: the first copy of a large library can take a while
+      activeDeadlineSeconds: 21600 # 6 h: the first copy of a large library can take a while
       template:
         spec:
           automountServiceAccountToken: false
           restartPolicy: Never
           containers:
           - name: backup
-            image: alpine:3.24.4 # {"$imagepolicy": "flux-system:alpine-policy"}
+            image: alpine:3.25.0 # {"$imagepolicy": "flux-system:alpine-policy"}
             resources:
               requests: {cpu: 100m, memory: 128Mi}
               limits: {cpu: "2", memory: 1Gi}
             command: ["/bin/sh", "-c"]
             args:
-              - |
-                set -eu
-                # Refuse to run if the backup HDD isn't mounted (then /mnt/backup would be an empty
-                # folder on the root SSD and the copy would fill it). /rootfs-check is a folder on the root SSD.
-                if [ "$(stat -c %d /mnt/backup)" = "$(stat -c %d /rootfs-check)" ]; then
-                  echo "ERROR: /mnt/backup is on the root filesystem; is the backup HDD mounted?" >&2
-                  exit 1
-                fi
-                # And refuse if the library looks empty (e.g. /mnt/Media not mounted): with --delete
-                # that would move the whole mirror into deleted/.
-                if [ ! -d /src/immich/upload ] && [ ! -d /src/immich/library ]; then
-                  echo "ERROR: /mnt/Media/immich has no upload/ or library/ folder; is /mnt/Media mounted?" >&2
-                  exit 1
-                fi
-                apk add --no-cache rsync >/dev/null
+            - |
+              set -eu
+              # Refuse to run if the backup HDD isn't mounted (then /mnt/backup would be an empty
+              # folder on the root SSD and the copy would fill it). /rootfs-check is a folder on the root SSD.
+              if [ "$(stat -c %d /mnt/backup)" = "$(stat -c %d /rootfs-check)" ]; then
+                echo "ERROR: /mnt/backup is on the root filesystem; is the backup HDD mounted?" >&2
+                exit 1
+              fi
+              # And refuse if the library looks empty (e.g. /mnt/Media not mounted): with --delete
+              # that would move the whole mirror into deleted/.
+              if [ ! -d /src/immich/upload ] && [ ! -d /src/immich/library ]; then
+                echo "ERROR: /mnt/Media/immich has no upload/ or library/ folder; is /mnt/Media mounted?" >&2
+                exit 1
+              fi
+              apk add --no-cache rsync >/dev/null
 
-                STAMP="$(date +%F_%H%M)"
-                LIB=/mnt/backup/immich-library
-                mkdir -p "$LIB/current" "$LIB/deleted"
-                rsync -a --delete --backup --backup-dir="$LIB/deleted/$STAMP" \
-                  --include='/upload/***' --include='/library/***' --include='/profile/***' --include='/backups/***' \
-                  --exclude='*' \
-                  /src/immich/ "$LIB/current/"
-                find "$LIB/deleted" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
-                echo "immich library done: $(du -sh "$LIB/current" | cut -f1) in $LIB/current"
-                df -h /mnt/backup | tail -1
+              STAMP="$(date +%F_%H%M)"
+              LIB=/mnt/backup/immich-library
+              mkdir -p "$LIB/current" "$LIB/deleted"
+              rsync -a --delete --backup --backup-dir="$LIB/deleted/$STAMP" \
+                --include='/upload/***' --include='/library/***' --include='/profile/***' --include='/backups/***' \
+                --exclude='*' \
+                /src/immich/ "$LIB/current/"
+              find "$LIB/deleted" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
+              echo "immich library done: $(du -sh "$LIB/current" | cut -f1) in $LIB/current"
+              df -h /mnt/backup | tail -1
             volumeMounts:
             - {name: immich, mountPath: /src/immich, readOnly: true}
             - {name: backup, mountPath: /mnt/backup}
