@@ -1,4 +1,4 @@
-# dev namespace: personal projects (n8n, its sandbox, SearXNG and MongoDB moved to infrastructure 2026-12-04). Only listed files are applied by Flux.
+# dev namespace: personal projects (n8n, its sandbox, SearXNG, MongoDB and the backtester moved to infrastructure 2026-12-04). Only listed files are applied by Flux.
 # secret.*.yaml are SOPS-encrypted in git; Flux decrypts them with the sops-age key.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -6,4 +6,3 @@ resources:
   - namespace.yaml                # this folder's Namespace (never pruned)
   - dev-box.yaml                  # KubeVirt Fedora VM
   - secret.cloud-init.yaml        # the VM's cloud-init config (SOPS)
-  - backtest/overlays/home        # backtester (a kustomize overlay folder; source = backtester repo k8s/)
