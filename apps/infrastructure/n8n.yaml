@@ -129,14 +129,13 @@ metadata:
   name: port-service-n8n
   namespace: infrastructure
 spec:
-  type: NodePort
+  type: ClusterIP # NodePort 30018 removed 2026-12-04; use https://n8n.waffle-systems.com
   selector:
     app: n8n
   ports:
     - protocol: TCP
       port: 5678
       targetPort: 5678
-      nodePort: 30018
 ---
 apiVersion: v1
 kind: Service

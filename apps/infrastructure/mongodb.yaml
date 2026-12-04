@@ -78,18 +78,18 @@ spec:
         configMap:
           name: mongodb-init
 ---
-# n8n connects via mongodb:27017, external clients via <server-ip>:30027
+# n8n connects via mongodb:27017 (ClusterIP; NodePort 30027 removed 2026-12-04, it was already blocked by Cilium).
+# For a client on your PC: kubectl -n infrastructure port-forward svc/mongodb 27017
 apiVersion: v1
 kind: Service
 metadata:
   name: mongodb
   namespace: infrastructure
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: mongodb
   ports:
     - protocol: TCP
       port: 27017
       targetPort: 27017
-      nodePort: 30027

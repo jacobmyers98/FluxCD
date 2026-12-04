@@ -14,7 +14,7 @@ spec:
     metadata:
       labels:
         app: vaultwarden-server
-        exposed: nodeport
+        # no exposed=nodeport since 2026-12-04 (NodePort 30009 removed): mTLS rule + policy #10 (d) apply
     spec:
       initContainers:
         - name: fix-perms # hands the data dir to container_user (1001:1004)
@@ -68,11 +68,10 @@ metadata:
   name: port-service-vaultwarden
   namespace: infrastructure
 spec:
-  type: NodePort
+  type: ClusterIP # NodePort 30009 removed 2026-12-04; use https://vault.waffle-systems.com
   selector:
     app: vaultwarden-server
   ports:
     - protocol: TCP
       port: 80
       targetPort: 8080
-      nodePort: 30009

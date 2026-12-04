@@ -92,12 +92,12 @@ spec:
 
 ---
 
-# 5: pods labelled exposed=nodeport (apps reached directly on a NodePort: today Plex,
-# Minecraft, Vaultwarden and Tailscale; the others go through the HTTPS Ingress since 2026-11-17) may receive traffic from anywhere: internet/LAN, the node, the
+# 5: pods labelled exposed=nodeport (apps reached directly on a NodePort: today Plex
+# and Tailscale (Vaultwarden dropped it 2026-12-04; Minecraft has its own policy #8); the others go through the HTTPS Ingress since 2026-11-17) may receive traffic from anywhere: internet/LAN, the node, the
 # Ingress, other pods, the API server. These are left out of the mTLS rule above,
 # because traffic arriving through a NodePort can't do mTLS.
 # "world" must stay: NodePort clients (LAN, Plex's outside users) arrive as world (tested 2026-11-27:
-# without it Plex 30013 and Vaultwarden 30009 stop answering from the LAN).
+# without it Plex 30013 (and then Vaultwarden 30009, removed 2026-12-04) stopped answering from the LAN).
 apiVersion: "cilium.io/v2"
 kind: CiliumClusterwideNetworkPolicy
 metadata:
@@ -488,18 +488,19 @@ spec:
 ---
 
 # 10: infrastructure namespace. One policy, three rules (CNP "specs"; each rule has its own selector,
-# and rules only ADD access). Vaultwarden isn't selected: it's exposed=nodeport (policy #5). Immich = #11.
+# and rules only ADD access). Immich = #11.
 #  (a) Homarr, Mealie, SnapOtter (from monitoring 2026-11-26). Incoming: each other (mTLS), the Ingress,
 #      Tailscale and n8n. Outgoing: DNS, any pod in infrastructure (Homarr's tile pings to Immich/SnapOtter/
 #      Mealie/n8n, Mealie's AI = Ollama in the n8n pod :11434), Tailscale, and the listed ports anywhere in
 #      the cluster or outside (Homarr's widgets poll the other apps; Mealie scrapes recipe sites over 80/443).
 #      A new app here must be added to both "app" lists; a new Homarr target port to the egress list.
 #  (b) n8n and its helpers (sandbox API + runner, SearXNG, MongoDB; from dev 2026-12-04; n8n's rule was
-#      policy #9 "n8n-ingress"). n8n: internet/LAN, node and Ingress (forms, webhooks, UI), Homarr, Mealie,
+#      policy #9 "n8n-ingress"). n8n: node and Ingress (forms, webhooks, UI; NodePort gone), Homarr, Mealie,
 #      Tailscale, and the backtest API on 5678 (run-finished callbacks). Helpers: n8n and each other (mTLS).
 #      INGRESS ONLY on purpose: n8n calls many outside APIs and the sandbox pulls images/packages, so their
-#      outgoing traffic stays unrestricted. MongoDB's NodePort 30027 is NOT opened (no world rule; it was
-#      already closed in dev; owner's call).
+#      outgoing traffic stays unrestricted. No NodePorts (n8n 30018 / MongoDB 30027 removed 2026-12-04).
+#  (d) Vaultwarden (NodePort 30009 + exposed=nodeport removed 2026-12-04): the Ingress, Tailscale, Homarr
+#      (mTLS). Ingress only: its outgoing traffic (icon downloads, mail, push) stays unrestricted.
 #  (c) Backtester web UI + reports (from dev 2026-12-04): the Ingress and Tailscale on 8080. INGRESS ONLY on
 #      purpose: the backtester's own deny-by-default NetworkPolicies (apps/infrastructure/backtest) decide
 #      what it may reach; an egress rule here would be ADDED to those and loosen them. n8n -> API :8000 and
@@ -608,10 +609,8 @@ specs:
       matchLabels:
         app: n8n
     ingress:
-    # "world" stays for NodePort 30018 (forms/links by IP from the LAN; tested 2026-11-27: without it
-    # http://192.168.1.200:30018 stops answering). Drop it once nothing uses the IP address.
+    # No "world" since 2026-12-04: NodePort 30018 was removed, browsers/forms use the Ingress.
     - fromEntities:
-      - world
       - host
       - ingress
     - fromEndpoints:
@@ -663,6 +662,26 @@ specs:
       - matchLabels:
           k8s:io.kubernetes.pod.namespace: kube-system
           app: tailscale
+  # --- (d) Vaultwarden (container port 8080) ---
+  - endpointSelector:
+      matchLabels:
+        app: vaultwarden-server
+    ingress:
+    - fromEntities:
+      - ingress
+      toPorts:
+      - ports:
+        - port: "8080"
+          protocol: TCP
+    - fromEndpoints:
+      - matchLabels:
+          k8s:io.kubernetes.pod.namespace: kube-system
+          app: tailscale
+    - fromEndpoints:
+      - matchLabels:
+          app: homarr
+      authentication:
+        mode: "required"
   # --- (c) backtester web UI (api :8080) and report site (report-web :8080) ---
   - endpointSelector:
       matchExpressions:

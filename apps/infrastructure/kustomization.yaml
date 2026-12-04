@@ -9,14 +9,14 @@ resources:
   - namespace.yaml        # this folder's Namespace (never pruned)
   - immich.yaml           # Immich photos: chart + its Postgres + library volume (/mnt/Media/immich)
   - secret.immich-db.yaml # Immich's Postgres password (SOPS)
-  - vaultwarden.yaml      # Vaultwarden password manager (NodePort 30009 + HTTPS)
+  - vaultwarden.yaml      # Vaultwarden password manager (HTTPS only since 2026-12-04)
   - homarr.yaml           # Homarr dashboard
   - mealie.yaml           # recipe manager
   - snapotter.yaml        # image/file processing toolkit
-  - n8n.yaml              # n8n + task runner + Ollama (one pod; NodePort 30018 + HTTPS). From dev 2026-12-04
+  - n8n.yaml              # n8n + task runner + Ollama (one pod; HTTPS only). From dev 2026-12-04
   - n8n-sandbox.yaml      # n8n code sandbox API + Docker-in-Docker runner
   - searxng.yaml          # private web search used by n8n (n8n's credential uses the short name "searxng")
-  - mongodb.yaml          # database for n8n workflows' memory/data (credential uses "mongodb"; NodePort 30027)
+  - mongodb.yaml          # database for n8n workflows' memory/data (credential uses "mongodb"; ClusterIP only)
   - secret.mongodb.yaml   # MongoDB root + n8n user logins (SOPS)
   - backtest/overlays/home # backtester (kustomize overlay; source = backtester repo k8s/, rsync it here). From dev 2026-12-04
   - backup-cron.yaml      # nightly copy of the Immich photos to /mnt/backup (the rest is in the weekly server backup)
