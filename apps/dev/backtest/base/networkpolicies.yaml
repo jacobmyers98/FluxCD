@@ -61,7 +61,9 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - podSelector:
+        - namespaceSelector:        # n8n moved to the infrastructure namespace (2026-12-04)
+            matchLabels: {kubernetes.io/metadata.name: infrastructure}
+          podSelector:
             matchLabels: {app: n8n}
       ports:
         - {protocol: TCP, port: 8000}
@@ -77,7 +79,9 @@ spec:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
     - to:
-        - podSelector:
+        - namespaceSelector:        # n8n moved to the infrastructure namespace (2026-12-04)
+            matchLabels: {kubernetes.io/metadata.name: infrastructure}
+          podSelector:
             matchLabels: {app: n8n}
       ports:
         - {protocol: TCP, port: 5678}
