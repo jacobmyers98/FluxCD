@@ -1,5 +1,5 @@
 # Image automation for the dev namespace's apps (moved from apps/dev/ on 2026-11-17).
-# These objects live in flux-system; the apps they update stay in namespace dev.
+# These objects live in flux-system; the apps they update run in namespace infrastructure since 2026-12-04 (file name kept).
 # Setter comments point here as "flux-system:<policy-name>". See kustomization.yaml for how it works.
 # dev: n8n + its task runner (follow the "stable" tag by digest), the n8n sandbox
 # (semver 1.x) and Ollama (semver 0.x).

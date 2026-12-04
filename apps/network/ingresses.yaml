@@ -202,35 +202,6 @@ spec:
 
 ---
 
-# ---- dev: n8n (its WEBHOOK_URL uses this host, so form links depend on it) ----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: dev-tls
-  namespace: dev
-  annotations:
-    cert-manager.io/cluster-issuer: "letsencrypt-prod"
-spec:
-  ingressClassName: cilium
-  tls:
-  - hosts:
-    - n8n.waffle-systems.com
-    secretName: dev-tls
-  rules:
-  # --- n8n ---
-  - host: n8n.waffle-systems.com
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: port-service-n8n
-            port:
-              number: 5678
-
----
-
 # ---- compliance: NeuVector ----
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -260,7 +231,7 @@ spec:
 
 ---
 
-# ---- infrastructure: Immich (photos), Vaultwarden (passwords), Homarr, Mealie, SnapOtter ----
+# ---- infrastructure: Immich (photos), Vaultwarden (passwords), Homarr, Mealie, SnapOtter, n8n ----
 # Moved out of monitoring-tls / kube-system-tls on 2026-11-26 together with the apps.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -281,8 +252,20 @@ spec:
     - homarr.waffle-systems.com
     - mealie.waffle-systems.com
     - snapotter.waffle-systems.com
+    - n8n.waffle-systems.com
     secretName: infrastructure-tls
   rules:
+  # --- n8n (moved from dev 2026-12-04; its WEBHOOK_URL uses this host, so form links depend on it) ---
+  - host: n8n.waffle-systems.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: port-service-n8n
+            port:
+              number: 5678
   # --- Immich ---
   - host: immich.waffle-systems.com
     http:

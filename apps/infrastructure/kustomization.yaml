@@ -1,4 +1,5 @@
-# infrastructure namespace: household self-hosted tools (photos, passwords, recipes, dashboard).
+# infrastructure namespace: household self-hosted tools (photos, passwords, recipes, dashboard)
+# and n8n with its helpers (sandbox, SearXNG, MongoDB; moved from dev 2026-12-04).
 # Created 2026-11-26 (Vaultwarden from kube-system; Homarr, Mealie, SnapOtter from monitoring).
 # Their HTTPS Ingress is in apps/network/ingresses.yaml, their Cilium policy in
 # apps/network/cilium-network-mTLS.yaml (#10).
@@ -12,4 +13,9 @@ resources:
   - homarr.yaml           # Homarr dashboard
   - mealie.yaml           # recipe manager
   - snapotter.yaml        # image/file processing toolkit
+  - n8n.yaml              # n8n + task runner + Ollama (one pod; NodePort 30018 + HTTPS). From dev 2026-12-04
+  - n8n-sandbox.yaml      # n8n code sandbox API + Docker-in-Docker runner
+  - searxng.yaml          # private web search used by n8n (n8n's credential uses the short name "searxng")
+  - mongodb.yaml          # database for n8n workflows' memory/data (credential uses "mongodb"; NodePort 30027)
+  - secret.mongodb.yaml   # MongoDB root + n8n user logins (SOPS)
   - backup-cron.yaml      # nightly copy of the Immich photos to /mnt/backup (the rest is in the weekly server backup)

@@ -341,7 +341,7 @@ spec:
         app: tailscale
   - fromEndpoints:
     - matchLabels:
-        k8s:io.kubernetes.pod.namespace: dev
+        k8s:io.kubernetes.pod.namespace: infrastructure
         app: n8n
   egress:
     - toEndpoints:
@@ -373,7 +373,7 @@ spec:
           app: tailscale
     - toEndpoints:
       - matchLabels:
-          k8s:io.kubernetes.pod.namespace: dev
+          k8s:io.kubernetes.pod.namespace: infrastructure
           app: n8n
     # Internet (and LAN): web only. Grafana plugins/updates, TeslaMate's Tesla API (443).
     - toEntities:
@@ -487,16 +487,17 @@ spec:
 
 ---
 
-# 9: dev namespace, n8n pods only (the other dev apps aren't selected here; the
-# backtester has its own NetworkPolicies in apps/dev/backtest). Incoming: internet/LAN,
+# 9: n8n pods (namespace infrastructure since 2026-12-04, was dev; its sandbox, SearXNG and
+# MongoDB aren't selected here, so only the mTLS rule applies to them; the backtester in dev
+# has its own NetworkPolicies in apps/dev/backtest). Incoming: internet/LAN,
 # node and Ingress (forms, webhooks, UI), Homarr and Mealie (infrastructure; Mealie calls Ollama in the n8n pod),
 # Tailscale, and the backtest API on 5678 only (run-finished callbacks).
 # No egress rules, so n8n's outgoing traffic is not restricted.
 apiVersion: "cilium.io/v2"
 kind: CiliumNetworkPolicy
 metadata:
-  name: dev-stack-ingress
-  namespace: dev
+  name: n8n-ingress
+  namespace: infrastructure
 spec:
   endpointSelector:
     matchExpressions:
@@ -539,8 +540,8 @@ spec:
 # 10: infrastructure namespace: Homarr, Mealie, SnapOtter (moved here from monitoring 2026-11-26).
 # Vaultwarden isn't selected: it's exposed=nodeport (policy #5, open in, unrestricted out).
 # Incoming: each other (mTLS), the Ingress, Tailscale and n8n.
-# Outgoing: DNS, any pod in infrastructure (Homarr's tile pings to Immich/SnapOtter/Mealie),
-# Ollama in dev (Mealie's AI), Tailscale, n8n, and the listed ports anywhere in the cluster or
+# Outgoing: DNS, any pod in infrastructure (Homarr's tile pings to Immich/SnapOtter/Mealie,
+# Mealie's AI = Ollama in the n8n pod), Tailscale, n8n, and the listed ports anywhere in the cluster or
 # outside (Homarr's widgets poll the other apps; Mealie scrapes recipe sites over 80/443).
 # A new app here must be added to both "app" lists; a new Homarr target port to the egress list.
 apiVersion: "cilium.io/v2"
@@ -576,7 +577,7 @@ spec:
         app: tailscale
   - fromEndpoints:
     - matchLabels:
-        k8s:io.kubernetes.pod.namespace: dev
+        k8s:io.kubernetes.pod.namespace: infrastructure
         app: n8n
   egress:
     - toEndpoints:
@@ -592,18 +593,11 @@ spec:
           k8s:io.kubernetes.pod.namespace: infrastructure
     - toEndpoints:
       - matchLabels:
-          k8s:io.kubernetes.pod.namespace: dev
-      toPorts:
-      - ports:
-        - port: "11434" # Ollama (Mealie's AI)
-          protocol: TCP
-    - toEndpoints:
-      - matchLabels:
           k8s:io.kubernetes.pod.namespace: kube-system
           app: tailscale
     - toEndpoints:
       - matchLabels:
-          k8s:io.kubernetes.pod.namespace: dev
+          k8s:io.kubernetes.pod.namespace: infrastructure
           app: n8n
     # Internet (and LAN): web only. Mealie recipe scraping, Homarr's weather widget, SnapOtter model downloads.
     - toEntities:

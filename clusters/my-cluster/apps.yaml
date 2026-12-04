@@ -86,7 +86,7 @@ spec:
     secretRef:
       name: sops-age
 ---
-# infrastructure: Immich, Vaultwarden, Homarr, Mealie, SnapOtter + nightly Immich photo backup
+# infrastructure: Immich, Vaultwarden, Homarr, Mealie, SnapOtter, n8n (+ sandbox, SearXNG, MongoDB) + nightly Immich photo backup
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -162,7 +162,7 @@ spec:
     secretRef:
       name: sops-age
 ---
-# dev: n8n + Ollama, SearXNG, MongoDB, backtester, Discord relay, devbox VM
+# dev: backtester, devbox VM (n8n + Ollama, SearXNG, MongoDB moved to infrastructure 2026-12-04)
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
