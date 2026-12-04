@@ -27,7 +27,7 @@ spec:
       serviceAccountName: tailscale # gives the pod the Role below (to save its state in a Secret)
       containers:
       - name: tailscale
-        image: tailscale/tailscale:v1.106.3 # {"$imagepolicy": "flux-system:tailscale-policy"}
+        image: tailscale/tailscale:v1.106.4 # {"$imagepolicy": "flux-system:tailscale-policy"}
         resources:
           requests:
             cpu: 10m
