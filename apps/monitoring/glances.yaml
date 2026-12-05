@@ -19,7 +19,7 @@ spec:
       automountServiceAccountToken: false
       containers:
       - name: glances
-        image: nicolargo/glances:4.5.9 # {"$imagepolicy": "flux-system:glances-policy"}
+        image: nicolargo/glances:4.5.10 # {"$imagepolicy": "flux-system:glances-policy"}
         env:
         - name: GLANCES_OPT
           value: "-w"
