@@ -93,7 +93,11 @@ spec:
             - containerPort: 5432
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "immich", "-d", "immich"]
+              # The real binary, not /usr/bin/pg_isready: that is Debian's Perl wrapper (pg_wrapper), which
+              # reads /etc/shadow when run as root (probes run as root) and set off Falco's "Sensitive file
+              # opened for reading by non-trusted program" every 10 s. The path follows the Postgres major
+              # version (14 in the pinned image); change it together with the image.
+              command: ["/usr/lib/postgresql/14/bin/pg_isready", "-U", "immich", "-d", "immich"]
             periodSeconds: 10
           resources:
             requests:
