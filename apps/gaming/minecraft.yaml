@@ -34,7 +34,7 @@ spec:
       restartPolicy: Always
       containers:
       - name: mc
-        image: itzg/minecraft-server:2026.11.1-java21 # {"$imagepolicy": "flux-system:minecraft-policy"}
+        image: itzg/minecraft-server:2026.12.0-java21 # {"$imagepolicy": "flux-system:minecraft-policy"}
         resources:
           requests:
             cpu: "1"
