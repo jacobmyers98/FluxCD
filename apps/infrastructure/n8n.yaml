@@ -75,7 +75,7 @@ spec:
       # 2. Python/JavaScript Sandbox (Task Runner)
       # Version must match n8n: both images follow the "stable" tag (apps/image-automation/dev.yaml)
       - name: n8n-task-runner
-        image: n8nio/runners:stable@sha256:31f52723e54b653c720056b38b6220bc074b82eaf3d81f48f42afcb0a0a87e9d # {"$imagepolicy": "flux-system:n8n-runners-policy"}
+        image: n8nio/runners:stable@sha256:5c8e45754d04e6ebc72192d43b3a7bd48223d085c027b64ad243dbbcf7633af3 # {"$imagepolicy": "flux-system:n8n-runners-policy"}
         env:
         - name: N8N_RUNNERS_AUTH_TOKEN
           value: "my-secure-random-token" # Matches the n8n token
