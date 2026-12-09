@@ -1,0 +1,344 @@
+# Slurm practice cluster (2026-12-08): three KubeVirt Fedora VMs for troubleshooting practice.
+#   slurm-ctl    controller (slurmctld + munge)
+#   slurm-node1  compute     (slurmd + munge, 2 CPUs, ~1.7 GB, 2 FAKE GPUs as GRES)
+#   slurm-node2  compute     (same)
+# The OS disk is a containerDisk, so EVERY RESTART RESETS THE VM to a clean, working cluster
+# (break things freely, then `virtctl -n dev restart <vm>`). First boot installs packages: ~3-5 min.
+#
+# Login:   virtctl -n dev ssh fedora@vm/slurm-ctl -i ~/.ssh/id_rsa      (or `virtctl -n dev console slurm-ctl`)
+# Check:   sinfo; srun -N2 hostname; srun --gpus=1 env | grep CUDA
+# Logs:    /var/log/slurm/slurm{ctld,d}.log, journalctl -u munge|slurmctld|slurmd,
+#          /var/log/slurm-lab-setup.log (the boot-time setup script below)
+#
+# How the pieces fit:
+#   - Headless Service "slurm" + each VMI's hostname/subdomain give stable DNS names
+#     (slurm-node1.slurm.dev.svc.cluster.local); pod IPs change on every restart, so slurm.conf
+#     only uses names, and CommunicationParameters=NoAddrCache makes slurmctld re-resolve them.
+#   - Masquerade networking forwards every port of the pod IP to the VM (6817 slurmctld,
+#     6818 slurmd, srun's random ports).
+#   - ConfigMap "slurm-lab-config" (slurm.conf, cgroup.conf, gres.conf, setup.sh) and Secret
+#     "slurm-munge" (secret.slurm-munge.yaml, SOPS) are attached to every VM as small read-only
+#     disks (serials slurmcfg / munge); cloud-init mounts them and runs setup.sh <role>.
+#   - Cilium: dev pods are only covered by default-require-mtls (any pod, with mTLS), so the
+#     VMs reach each other without an extra policy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: slurm                    # = the VMIs' subdomain
+  namespace: dev
+spec:
+  clusterIP: None                # headless: DNS returns the pod IPs, one A record per hostname
+  publishNotReadyAddresses: true # resolve names while a VM is still booting
+  selector:
+    slurm-lab: "true"
+  ports:
+  - name: slurmctld
+    port: 6817
+  - name: slurmd
+    port: 6818
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: slurm-lab-config
+  namespace: dev
+data:
+  slurm.conf: |
+    ClusterName=lab
+    SlurmctldHost=slurm-ctl(slurm-ctl.slurm.dev.svc.cluster.local)
+    AuthType=auth/munge
+    CredType=cred/munge
+    SlurmUser=slurm
+    SlurmctldPort=6817
+    SlurmdPort=6818
+    StateSaveLocation=/var/spool/slurm/ctld
+    SlurmdSpoolDir=/var/spool/slurm/d
+    SlurmctldLogFile=/var/log/slurm/slurmctld.log
+    SlurmdLogFile=/var/log/slurm/slurmd.log
+    SlurmctldDebug=info
+    SlurmdDebug=info
+    # pod IPs change on restart: always resolve NodeAddr again
+    CommunicationParameters=NoAddrCache
+    ReturnToService=2
+    SlurmctldTimeout=60
+    SlurmdTimeout=120
+    MpiDefault=none
+    ProctrackType=proctrack/cgroup
+    TaskPlugin=task/cgroup,task/affinity
+    JobAcctGatherType=jobacct_gather/cgroup
+    AccountingStorageType=accounting_storage/none
+    SchedulerType=sched/backfill
+    SelectType=select/cons_tres
+    SelectTypeParameters=CR_Core_Memory
+    GresTypes=gpu
+    NodeName=slurm-node1 NodeAddr=slurm-node1.slurm.dev.svc.cluster.local CPUs=2 RealMemory=1700 Gres=gpu:2 State=UNKNOWN
+    NodeName=slurm-node2 NodeAddr=slurm-node2.slurm.dev.svc.cluster.local CPUs=2 RealMemory=1700 Gres=gpu:2 State=UNKNOWN
+    PartitionName=batch Nodes=slurm-node[1-2] Default=YES MaxTime=INFINITE State=UP
+  cgroup.conf: |
+    CgroupPlugin=cgroup/v2
+    ConstrainCores=yes
+    ConstrainRAMSpace=yes
+    # no ConstrainDevices: the GPUs are fake device nodes
+  gres.conf: |
+    # FAKE GPUs: /dev/nvidia0-1 are dummy device nodes made by setup.sh (no driver, no CUDA).
+    # Enough to practise GRES scheduling (--gpus, CUDA_VISIBLE_DEVICES, gres/gpu counts).
+    AutoDetect=off
+    NodeName=slurm-node[1-2] Name=gpu File=/dev/nvidia[0-1]
+  setup.sh: |
+    #!/bin/bash
+    # Runs once per boot from cloud-init: setup.sh controller|compute
+    set -euxo pipefail
+    exec > >(tee -a /var/log/slurm-lab-setup.log) 2>&1
+    ROLE="$1"
+    mkdir -p /mnt/munge
+    mount -o ro /dev/disk/by-id/virtio-munge /mnt/munge
+    # Fedora's SELinux policy has no rules for this ad-hoc layout; keep the lab about Slurm
+    setenforce 0 || true
+    sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
+    systemctl disable --now firewalld 2>/dev/null || true
+    PKGS="munge slurm bind-utils iproute nmap-ncat tcpdump strace htop jq"
+    if [ "$ROLE" = controller ]; then PKGS="$PKGS slurm-slurmctld"; else PKGS="$PKGS slurm-slurmd"; fi
+    for i in 1 2 3; do dnf install -y $PKGS && break; sleep 20; done
+    install -o munge -g munge -m 0400 /mnt/munge/munge.key /etc/munge/munge.key
+    install -m 0644 /mnt/slurmcfg/slurm.conf /mnt/slurmcfg/cgroup.conf /mnt/slurmcfg/gres.conf /etc/slurm/
+    install -d -o slurm -g slurm -m 0755 /var/spool/slurm /var/spool/slurm/ctld /var/spool/slurm/d /var/log/slurm
+    systemctl enable --now munge
+    if [ "$ROLE" = controller ]; then
+      systemctl enable --now slurmctld
+    else
+      for n in 0 1; do [ -e /dev/nvidia$n ] || mknod -m 666 /dev/nvidia$n c 195 $n; done
+      systemctl enable --now slurmd
+    fi
+    echo "slurm-lab setup done ($ROLE)"
+---
+# The three VMs differ only in name/hostname and the role passed to setup.sh.
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: slurm-ctl
+  namespace: dev
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: slurm-ctl
+        slurm-lab: "true"          # selected by the headless Service
+    spec:
+      hostname: slurm-ctl
+      subdomain: slurm             # → slurm-ctl.slurm.dev.svc.cluster.local
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 2Gi
+        resources:
+          requests:
+            cpu: 250m
+          limits:
+            cpu: "2"
+        devices:
+          interfaces:
+          - name: default
+            masquerade: {}
+          disks:
+          - name: containerdisk
+            disk: {bus: virtio}
+          - name: cloudinitdisk
+            disk: {bus: virtio}
+          - name: slurmcfg
+            serial: slurmcfg         # /dev/disk/by-id/virtio-slurmcfg
+            disk: {bus: virtio}
+          - name: munge
+            serial: munge            # /dev/disk/by-id/virtio-munge
+            disk: {bus: virtio}
+        features:
+          smm:
+            enabled: true
+        firmware:
+          bootloader:
+            efi:
+              secureBoot: true
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: containerdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:45
+      - name: slurmcfg
+        configMap:
+          name: slurm-lab-config
+      - name: munge
+        secret:
+          secretName: slurm-munge
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            hostname: slurm-ctl
+            fqdn: slurm-ctl.slurm.dev.svc.cluster.local
+            users:
+              - name: fedora
+                shell: /bin/bash
+                sudo: ['ALL=(ALL) NOPASSWD:ALL']
+                ssh_authorized_keys:
+                  - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDLGND4pqwBKHDoyFoRkrqmv3f7DptR4RV4nJPnZDpQ5OkQZnjLNaXrSOytlnmkQZqyvu201YH7iBPFB8UEmdCMn7JoR5b7gp0EddT95pvHTyCjHk/z0XeYcHmnHlCdp+QqHY2zuyBgTV1nimib2auSGgR+L96fKeWAioHqGITL26HKgv15z4ODz8NQ17npiKeHyfNaFc9uUTMwYkqp8Lt/0E3qlOWrlPD4VomgG/ui8kxGAJ5D9Zba6RmpqJdzcwAVp8HEuy2oPR71HrRDHp5g0Lg93MlXxcUyO2mtk7z3s1dFT7cv+g3DKQOQ/XbxoDIQRLRVbTGkY7533+Ajgo/vnLH5Lm2Qj23I9S8tKdt62j5y7aORWfdNznrPdwKcWCbaTSvCqffOO1XTdpSuhqlolAMt1e1cpTU6hWoo7K2r0cQyKM/V0WxcoWu9lApoTOiR4IAGBxUF6t53V2G+tQNif78ZCm7u0qhkAJ2FVviSSbjEA0uWX7ro5cbciIghr7c= server@GameServer
+            ssh_pwauth: false
+            runcmd:
+              - mkdir -p /mnt/slurmcfg && mount -o ro /dev/disk/by-id/virtio-slurmcfg /mnt/slurmcfg
+              - bash /mnt/slurmcfg/setup.sh controller
+---
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: slurm-node1
+  namespace: dev
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: slurm-node1
+        slurm-lab: "true"
+    spec:
+      hostname: slurm-node1
+      subdomain: slurm
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 2Gi
+        resources:
+          requests:
+            cpu: 250m
+          limits:
+            cpu: "2"
+        devices:
+          interfaces:
+          - name: default
+            masquerade: {}
+          disks:
+          - name: containerdisk
+            disk: {bus: virtio}
+          - name: cloudinitdisk
+            disk: {bus: virtio}
+          - name: slurmcfg
+            serial: slurmcfg
+            disk: {bus: virtio}
+          - name: munge
+            serial: munge
+            disk: {bus: virtio}
+        features:
+          smm:
+            enabled: true
+        firmware:
+          bootloader:
+            efi:
+              secureBoot: true
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: containerdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:45
+      - name: slurmcfg
+        configMap:
+          name: slurm-lab-config
+      - name: munge
+        secret:
+          secretName: slurm-munge
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            hostname: slurm-node1
+            fqdn: slurm-node1.slurm.dev.svc.cluster.local
+            users:
+              - name: fedora
+                shell: /bin/bash
+                sudo: ['ALL=(ALL) NOPASSWD:ALL']
+                ssh_authorized_keys:
+                  - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDLGND4pqwBKHDoyFoRkrqmv3f7DptR4RV4nJPnZDpQ5OkQZnjLNaXrSOytlnmkQZqyvu201YH7iBPFB8UEmdCMn7JoR5b7gp0EddT95pvHTyCjHk/z0XeYcHmnHlCdp+QqHY2zuyBgTV1nimib2auSGgR+L96fKeWAioHqGITL26HKgv15z4ODz8NQ17npiKeHyfNaFc9uUTMwYkqp8Lt/0E3qlOWrlPD4VomgG/ui8kxGAJ5D9Zba6RmpqJdzcwAVp8HEuy2oPR71HrRDHp5g0Lg93MlXxcUyO2mtk7z3s1dFT7cv+g3DKQOQ/XbxoDIQRLRVbTGkY7533+Ajgo/vnLH5Lm2Qj23I9S8tKdt62j5y7aORWfdNznrPdwKcWCbaTSvCqffOO1XTdpSuhqlolAMt1e1cpTU6hWoo7K2r0cQyKM/V0WxcoWu9lApoTOiR4IAGBxUF6t53V2G+tQNif78ZCm7u0qhkAJ2FVviSSbjEA0uWX7ro5cbciIghr7c= server@GameServer
+            ssh_pwauth: false
+            runcmd:
+              - mkdir -p /mnt/slurmcfg && mount -o ro /dev/disk/by-id/virtio-slurmcfg /mnt/slurmcfg
+              - bash /mnt/slurmcfg/setup.sh compute
+---
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: slurm-node2
+  namespace: dev
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: slurm-node2
+        slurm-lab: "true"
+    spec:
+      hostname: slurm-node2
+      subdomain: slurm
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 2Gi
+        resources:
+          requests:
+            cpu: 250m
+          limits:
+            cpu: "2"
+        devices:
+          interfaces:
+          - name: default
+            masquerade: {}
+          disks:
+          - name: containerdisk
+            disk: {bus: virtio}
+          - name: cloudinitdisk
+            disk: {bus: virtio}
+          - name: slurmcfg
+            serial: slurmcfg
+            disk: {bus: virtio}
+          - name: munge
+            serial: munge
+            disk: {bus: virtio}
+        features:
+          smm:
+            enabled: true
+        firmware:
+          bootloader:
+            efi:
+              secureBoot: true
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: containerdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:45
+      - name: slurmcfg
+        configMap:
+          name: slurm-lab-config
+      - name: munge
+        secret:
+          secretName: slurm-munge
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            hostname: slurm-node2
+            fqdn: slurm-node2.slurm.dev.svc.cluster.local
+            users:
+              - name: fedora
+                shell: /bin/bash
+                sudo: ['ALL=(ALL) NOPASSWD:ALL']
+                ssh_authorized_keys:
+                  - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDLGND4pqwBKHDoyFoRkrqmv3f7DptR4RV4nJPnZDpQ5OkQZnjLNaXrSOytlnmkQZqyvu201YH7iBPFB8UEmdCMn7JoR5b7gp0EddT95pvHTyCjHk/z0XeYcHmnHlCdp+QqHY2zuyBgTV1nimib2auSGgR+L96fKeWAioHqGITL26HKgv15z4ODz8NQ17npiKeHyfNaFc9uUTMwYkqp8Lt/0E3qlOWrlPD4VomgG/ui8kxGAJ5D9Zba6RmpqJdzcwAVp8HEuy2oPR71HrRDHp5g0Lg93MlXxcUyO2mtk7z3s1dFT7cv+g3DKQOQ/XbxoDIQRLRVbTGkY7533+Ajgo/vnLH5Lm2Qj23I9S8tKdt62j5y7aORWfdNznrPdwKcWCbaTSvCqffOO1XTdpSuhqlolAMt1e1cpTU6hWoo7K2r0cQyKM/V0WxcoWu9lApoTOiR4IAGBxUF6t53V2G+tQNif78ZCm7u0qhkAJ2FVviSSbjEA0uWX7ro5cbciIghr7c= server@GameServer
+            ssh_pwauth: false
+            runcmd:
+              - mkdir -p /mnt/slurmcfg && mount -o ro /dev/disk/by-id/virtio-slurmcfg /mnt/slurmcfg
+              - bash /mnt/slurmcfg/setup.sh compute
