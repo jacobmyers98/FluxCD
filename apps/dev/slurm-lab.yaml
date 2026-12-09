@@ -13,9 +13,12 @@
 # How the pieces fit:
 #   - Headless Service "slurm" + each VMI's hostname/subdomain give stable DNS names
 #     (slurm-node1.slurm.dev.svc.cluster.local); pod IPs change on every restart, so slurm.conf
-#     only uses names, and CommunicationParameters=NoAddrCache makes slurmctld re-resolve them.
+#     only uses names.
 #   - Masquerade networking forwards every port of the pod IP to the VM (6817 slurmctld,
-#     6818 slurmd, srun's random ports).
+#     6818 slurmd, 2049 NFS, srun's random ports). A VM can NOT reach its own pod IP (no
+#     hairpin), so setup.sh maps each VM's own DNS name to 127.0.0.1 in /etc/hosts.
+#   - slurm-ctl exports /home over NFSv4; the compute nodes mount it (shared job output, and a
+#     cluster SSH key for fedora so `ssh slurm-node1` works between the VMs).
 #   - ConfigMap "slurm-lab-config" (slurm.conf, cgroup.conf, gres.conf, setup.sh) and Secret
 #     "slurm-munge" (secret.slurm-munge.yaml, SOPS) are attached to every VM as small read-only
 #     disks (serials slurmcfg / munge); cloud-init mounts them and runs setup.sh <role>.
@@ -57,8 +60,6 @@ data:
     SlurmdLogFile=/var/log/slurm/slurmd.log
     SlurmctldDebug=info
     SlurmdDebug=info
-    # pod IPs change on restart: always resolve NodeAddr again
-    CommunicationParameters=NoAddrCache
     ReturnToService=2
     SlurmctldTimeout=60
     SlurmdTimeout=120
@@ -96,7 +97,9 @@ data:
     setenforce 0 || true
     sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
     systemctl disable --now firewalld 2>/dev/null || true
-    PKGS="munge slurm bind-utils iproute nmap-ncat tcpdump strace htop jq"
+    # no hairpin through masquerade: reach our own DNS name via loopback
+    echo "127.0.0.1 $(hostname -s).slurm.dev.svc.cluster.local" >> /etc/hosts
+    PKGS="munge slurm nfs-utils bind-utils iproute nmap-ncat tcpdump strace htop jq"
     if [ "$ROLE" = controller ]; then PKGS="$PKGS slurm-slurmctld"; else PKGS="$PKGS slurm-slurmd"; fi
     for i in 1 2 3; do dnf install -y $PKGS && break; sleep 20; done
     install -o munge -g munge -m 0400 /mnt/munge/munge.key /etc/munge/munge.key
@@ -107,8 +110,21 @@ data:
     install -d -o slurm -g slurm -m 0755 /var/spool/slurm /var/spool/slurm/ctld /var/spool/slurm/d /var/log/slurm
     systemctl enable --now munge
     if [ "$ROLE" = controller ]; then
+      # shared /home (NFSv4 only; "insecure" because masquerade NAT rewrites source ports)
+      echo '/home *(rw,sync,insecure,no_subtree_check)' > /etc/exports.d/home.exports
+      systemctl enable --now nfs-server
+      # cluster-wide SSH key for fedora (shared via /home)
+      if [ ! -f /home/fedora/.ssh/id_ed25519 ]; then
+        sudo -u fedora ssh-keygen -q -t ed25519 -N '' -f /home/fedora/.ssh/id_ed25519
+        cat /home/fedora/.ssh/id_ed25519.pub >> /home/fedora/.ssh/authorized_keys
+        printf 'Host slurm-*\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n' > /home/fedora/.ssh/config
+        chown fedora:fedora /home/fedora/.ssh/config; chmod 600 /home/fedora/.ssh/config
+      fi
       systemctl enable --now slurmctld
     else
+      echo 'slurm-ctl.slurm.dev.svc.cluster.local:/home /home nfs4 _netdev,hard 0 0' >> /etc/fstab
+      systemctl daemon-reload
+      for i in $(seq 1 60); do mount /home && break; sleep 10; done
       for n in 0 1; do [ -e /dev/nvidia$n ] || mknod -m 666 /dev/nvidia$n c 195 $n; done
       systemctl enable --now slurmd
     fi
