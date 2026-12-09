@@ -129,7 +129,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: tdarr-checker
-          image: curlimages/curl:8.23.0 # {"$imagepolicy": "flux-system:curl-policy"}
+          image: curlimages/curl:8.24.0 # {"$imagepolicy": "flux-system:curl-policy"}
           command:
             - /bin/sh
             - -c
