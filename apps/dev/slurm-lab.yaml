@@ -101,6 +101,9 @@ data:
     for i in 1 2 3; do dnf install -y $PKGS && break; sleep 20; done
     install -o munge -g munge -m 0400 /mnt/munge/munge.key /etc/munge/munge.key
     install -m 0644 /mnt/slurmcfg/slurm.conf /mnt/slurmcfg/cgroup.conf /mnt/slurmcfg/gres.conf /etc/slurm/
+    # Fedora's slurm package doesn't create the user; SlurmUser needs the same uid on every node
+    getent group slurm >/dev/null || groupadd -r -g 450 slurm
+    getent passwd slurm >/dev/null || useradd -r -u 450 -g slurm -d /var/lib/slurm -s /sbin/nologin -c "Slurm workload manager" slurm
     install -d -o slurm -g slurm -m 0755 /var/spool/slurm /var/spool/slurm/ctld /var/spool/slurm/d /var/log/slurm
     systemctl enable --now munge
     if [ "$ROLE" = controller ]; then
@@ -177,7 +180,6 @@ spec:
           userData: |
             #cloud-config
             hostname: slurm-ctl
-            fqdn: slurm-ctl.slurm.dev.svc.cluster.local
             users:
               - name: fedora
                 shell: /bin/bash
@@ -254,7 +256,6 @@ spec:
           userData: |
             #cloud-config
             hostname: slurm-node1
-            fqdn: slurm-node1.slurm.dev.svc.cluster.local
             users:
               - name: fedora
                 shell: /bin/bash
@@ -331,7 +332,6 @@ spec:
           userData: |
             #cloud-config
             hostname: slurm-node2
-            fqdn: slurm-node2.slurm.dev.svc.cluster.local
             users:
               - name: fedora
                 shell: /bin/bash
