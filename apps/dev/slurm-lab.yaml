@@ -113,6 +113,10 @@ data:
       # shared /home (NFSv4 only; "insecure" because masquerade NAT rewrites source ports)
       echo '/home *(rw,sync,insecure,no_subtree_check)' > /etc/exports.d/home.exports
       systemctl enable --now nfs-server
+      # rpc.mountd can die on first start ("couldn't open /var/lib/nfs/etab"); without it nfsd
+      # never answers and client mounts hang
+      exportfs -ra
+      systemctl restart nfs-mountd
       # cluster-wide SSH key for fedora (shared via /home)
       if [ ! -f /home/fedora/.ssh/id_ed25519 ]; then
         sudo -u fedora ssh-keygen -q -t ed25519 -N '' -f /home/fedora/.ssh/id_ed25519
@@ -122,9 +126,12 @@ data:
       fi
       systemctl enable --now slurmctld
     else
+      # the image's fstab already mounts /home (btrfs subvolume): replace that entry, mount over it
+      sed -i '\#[[:space:]]/home[[:space:]]#d' /etc/fstab
       echo 'slurm-ctl.slurm.dev.svc.cluster.local:/home /home nfs4 _netdev,hard 0 0' >> /etc/fstab
       systemctl daemon-reload
-      for i in $(seq 1 60); do mount /home && break; sleep 10; done
+      for i in $(seq 1 60); do mount -t nfs4 -o hard slurm-ctl.slurm.dev.svc.cluster.local:/home /home && break; sleep 10; done
+      findmnt -t nfs4 /home
       for n in 0 1; do [ -e /dev/nvidia$n ] || mknod -m 666 /dev/nvidia$n c 195 $n; done
       systemctl enable --now slurmd
     fi
