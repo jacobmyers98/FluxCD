@@ -433,6 +433,71 @@ spec:
         kubeSchedulerAlerting: false
         kubeSchedulerRecording: false
         general: false
+    # Wait 1h (chart default 15m) before these built-in alerts fire, so short blips (internet drop,
+    # restart, image pull) do not page Discord (owner, 2026-12-11). Only alerts that defaulted to 15m
+    # are listed; a new chart alert with 15m keeps 15m until added here.
+    customRules:
+      AlertmanagerClusterFailedPeers: {for: 1h}
+      AlertmanagerMembersInconsistent: {for: 1h}
+      CPUThrottlingHigh: {for: 1h}
+      KubeAPIDown: {for: 1h}
+      KubeAPIErrorBudgetBurn: {for: 1h}
+      KubeAPIInstanceUnreachable: {for: 1h}
+      KubeClientErrors: {for: 1h}
+      KubeDaemonSetMisScheduled: {for: 1h}
+      KubeDaemonSetRolloutStuck: {for: 1h}
+      KubeDeploymentGenerationMismatch: {for: 1h}
+      KubeDeploymentReplicasMismatch: {for: 1h}
+      KubeDeploymentRolloutStuck: {for: 1h}
+      KubeHpaMaxedOut: {for: 1h}
+      KubeHpaReplicasMismatch: {for: 1h}
+      KubeJobFailed: {for: 1h}
+      KubeNodeNotReady: {for: 1h}
+      KubeNodeReadinessFlapping: {for: 1h}
+      KubeNodeUnreachable: {for: 1h}
+      KubePdbNotEnoughHealthyPods: {for: 1h}
+      KubePodCrashLooping: {for: 1h}
+      KubePodNotReady: {for: 1h}
+      KubeQuotaAlmostFull: {for: 1h}
+      KubeQuotaExceeded: {for: 1h}
+      KubeQuotaFullyUsed: {for: 1h}
+      KubeStateMetricsListErrors: {for: 1h}
+      KubeStateMetricsShardingMismatch: {for: 1h}
+      KubeStateMetricsShardsMissing: {for: 1h}
+      KubeStateMetricsWatchErrors: {for: 1h}
+      KubeStatefulSetGenerationMismatch: {for: 1h}
+      KubeStatefulSetReplicasMismatch: {for: 1h}
+      KubeStatefulSetUpdateNotRolledOut: {for: 1h}
+      KubeVersionMismatch: {for: 1h}
+      KubeletClientCertificateRenewalErrors: {for: 1h}
+      KubeletDown: {for: 1h}
+      KubeletInstanceUnreachable: {for: 1h}
+      KubeletPodStartUpLatencyHigh: {for: 1h}
+      KubeletServerCertificateRenewalErrors: {for: 1h}
+      KubeletTooManyPods: {for: 1h}
+      NodeCPUHighUsage: {for: 1h}
+      NodeFileDescriptorLimit: {for: 1h}
+      NodeMemoryHighUtilization: {for: 1h}
+      NodeMemoryMajorPagesFaults: {for: 1h}
+      NodeRAIDDegraded: {for: 1h}
+      NodeSystemSaturation: {for: 1h}
+      NodeSystemdServiceCrashlooping: {for: 1h}
+      PrometheusErrorSendingAlertsToAnyAlertmanager: {for: 1h}
+      PrometheusErrorSendingAlertsToSomeAlertmanagers: {for: 1h}
+      PrometheusHighQueryLoad: {for: 1h}
+      PrometheusKubernetesListWatchFailures: {for: 1h}
+      PrometheusLabelLimitHit: {for: 1h}
+      PrometheusMissingRuleEvaluations: {for: 1h}
+      PrometheusNotificationQueueRunningFull: {for: 1h}
+      PrometheusOperatorListErrors: {for: 1h}
+      PrometheusOperatorWatchErrors: {for: 1h}
+      PrometheusRemoteStorageFailures: {for: 1h}
+      PrometheusRemoteWriteBehind: {for: 1h}
+      PrometheusRemoteWriteDesiredShards: {for: 1h}
+      PrometheusRuleFailures: {for: 1h}
+      PrometheusScrapeBodySizeLimitHit: {for: 1h}
+      PrometheusScrapeSampleLimitHit: {for: 1h}
+      PrometheusTargetLimitHit: {for: 1h}
     grafana:
       podLabels:
         app: grafana # selected by Cilium policy monitoring-stack-ingress (HTTPS via the Ingress, mTLS from other pods)
