@@ -14,9 +14,16 @@
 #   - Headless Service "slurm" + each VMI's hostname/subdomain give stable DNS names
 #     (slurm-node1.slurm.dev.svc.cluster.local); pod IPs change on every restart, so slurm.conf
 #     only uses names.
-#   - Masquerade networking forwards every port of the pod IP to the VM (6817 slurmctld,
-#     6818 slurmd, 2049 NFS, srun's random ports). A VM can NOT reach its own pod IP (no
-#     hairpin), so setup.sh maps each VM's own DNS name to 127.0.0.1 in /etc/hosts.
+#   - Bridge binding (since 2026-12-15, was masquerade): the guest gets the pod IP itself by DHCP,
+#     so every port reaches it (6817 slurmctld, 6818 slurmd, 2049 NFS, srun's random ports, UDP
+#     4791 RoCE). Masquerade gave every VM the same 10.0.2.2 behind NAT, which breaks RDMA:
+#     RoCE v2 GIDs are the IP address, so all nodes had one GID and NAT rewrote the packets.
+#   - Soft-RoCE (rdma_rxe): setup.sh creates rxe0 on the VM's NIC on every VM (RoCE v2 over UDP
+#     4791, link_layer Ethernet). Practice: rdma link; ibv_devinfo; ibv_rc_pingpong -d rxe0 -g 1
+#     (server) / ibv_rc_pingpong -d rxe0 -g 1 <peer> (client); ib_write_bw -d rxe0 -R / -R <peer>;
+#     rping -s / rping -c -a <peer-ip>. No real IB fabric: no subnet manager, LIDs are 0, ibstat
+#     shows Ethernet; ibnetdiscover/opensm don't apply. memlock is unlimited for users and slurmd
+#     (RDMA pins memory), and slurm.conf keeps srun from copying the login shell's memlock limit.
 #   - slurm-ctl exports /home over NFSv4; the compute nodes mount it (shared job output, and a
 #     cluster SSH key for fedora so `ssh slurm-node1` works between the VMs).
 #   - ConfigMap "slurm-lab-config" (slurm.conf, cgroup.conf, gres.conf, setup.sh) and Secret
@@ -64,6 +71,8 @@ data:
     SlurmctldTimeout=60
     SlurmdTimeout=120
     MpiDefault=none
+    # RDMA jobs need slurmd's unlimited memlock, not the submitting shell's limit
+    PropagateResourceLimitsExcept=MEMLOCK
     ProctrackType=proctrack/cgroup
     TaskPlugin=task/cgroup,task/affinity
     JobAcctGatherType=jobacct_gather/cgroup
@@ -97,12 +106,20 @@ data:
     setenforce 0 || true
     sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
     systemctl disable --now firewalld 2>/dev/null || true
-    # no hairpin through masquerade: reach our own DNS name via loopback
-    echo "127.0.0.1 $(hostname -s).slurm.dev.svc.cluster.local" >> /etc/hosts
     PKGS="munge slurm nfs-utils bind-utils iproute nmap-ncat tcpdump strace htop jq"
+    # Soft-RoCE: rdma_rxe lives in kernel-modules-extra, which must match the running kernel
+    PKGS="$PKGS kernel-modules-extra-$(uname -r) rdma-core libibverbs-utils librdmacm-utils perftest infiniband-diags"
     if [ "$ROLE" = controller ]; then PKGS="$PKGS slurm-slurmctld"; else PKGS="$PKGS slurm-slurmd"; fi
     for i in 1 2 3; do dnf install -y $PKGS && break; sleep 20; done
     install -o munge -g munge -m 0400 /mnt/munge/munge.key /etc/munge/munge.key
+    # Soft-RoCE device rxe0 on the default-route NIC; RDMA pins memory, so lift memlock limits
+    NIC=$(ip -o route show default | awk '{print $5; exit}')
+    modprobe rdma_rxe
+    rdma link show rxe0 >/dev/null 2>&1 || rdma link add rxe0 type rxe netdev "$NIC"
+    printf '* soft memlock unlimited\n* hard memlock unlimited\n' > /etc/security/limits.d/90-rdma-memlock.conf
+    mkdir -p /etc/systemd/system/slurmd.service.d
+    printf '[Service]\nLimitMEMLOCK=infinity\n' > /etc/systemd/system/slurmd.service.d/memlock.conf
+    systemctl daemon-reload
     install -m 0644 /mnt/slurmcfg/slurm.conf /mnt/slurmcfg/cgroup.conf /mnt/slurmcfg/gres.conf /etc/slurm/
     # Fedora's slurm package doesn't create the user; SlurmUser needs the same uid on every node
     getent group slurm >/dev/null || groupadd -r -g 450 slurm
@@ -110,7 +127,7 @@ data:
     install -d -o slurm -g slurm -m 0755 /var/spool/slurm /var/spool/slurm/ctld /var/spool/slurm/d /var/log/slurm
     systemctl enable --now munge
     if [ "$ROLE" = controller ]; then
-      # shared /home (NFSv4 only; "insecure" because masquerade NAT rewrites source ports)
+      # shared /home (NFSv4 only; "insecure" was needed behind masquerade NAT, harmless now)
       echo '/home *(rw,sync,insecure,no_subtree_check)' > /etc/exports.d/home.exports
       systemctl enable --now nfs-server
       # rpc.mountd can die on first start ("couldn't open /var/lib/nfs/etab"); without it nfsd
@@ -166,7 +183,7 @@ spec:
         devices:
           interfaces:
           - name: default
-            masquerade: {}
+            bridge: {}               # guest owns the pod IP (RoCE GIDs are IP-based; see header)
           disks:
           - name: containerdisk
             disk: {bus: virtio}
@@ -242,7 +259,7 @@ spec:
         devices:
           interfaces:
           - name: default
-            masquerade: {}
+            bridge: {}               # guest owns the pod IP (RoCE GIDs are IP-based; see header)
           disks:
           - name: containerdisk
             disk: {bus: virtio}
@@ -318,7 +335,7 @@ spec:
         devices:
           interfaces:
           - name: default
-            masquerade: {}
+            bridge: {}               # guest owns the pod IP (RoCE GIDs are IP-based; see header)
           disks:
           - name: containerdisk
             disk: {bus: virtio}
