@@ -178,7 +178,7 @@ spec:
         containers:
           main:
             image:
-              tag: v3.4.2 # {"$imagepolicy": "flux-system:immich-policy:tag"}
+              tag: v3.4.3 # {"$imagepolicy": "flux-system:immich-policy:tag"}
             env:
               TZ: America/Denver
     immich:
