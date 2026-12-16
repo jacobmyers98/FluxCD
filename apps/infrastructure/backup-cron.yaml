@@ -42,7 +42,7 @@ spec:
           restartPolicy: Never
           containers:
           - name: backup
-            image: alpine:3.25.0 # {"$imagepolicy": "flux-system:alpine-policy"}
+            image: alpine:3.25.1 # {"$imagepolicy": "flux-system:alpine-policy"}
             resources:
               requests: {cpu: 100m, memory: 128Mi}
               limits: {cpu: "2", memory: 1Gi}

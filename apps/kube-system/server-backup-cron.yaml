@@ -20,7 +20,7 @@ spec:
         spec:
           containers:
           - name: backup-runner
-            image: alpine:3.25.0 # {"$imagepolicy": "flux-system:alpine-policy"}
+            image: alpine:3.25.1 # {"$imagepolicy": "flux-system:alpine-policy"}
             command: ["/bin/sh", "-c"]
             args:
             - |

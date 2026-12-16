@@ -43,7 +43,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: push
-              image: alpine:3.25.0 # {"$imagepolicy": "flux-system:alpine-policy"}
+              image: alpine:3.25.1 # {"$imagepolicy": "flux-system:alpine-policy"}
               env:
                 - name: UDM
                   value: "192.168.1.1" # the UDM Pro
