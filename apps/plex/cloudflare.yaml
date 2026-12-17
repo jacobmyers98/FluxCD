@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: cloudflared
-        image: cloudflare/cloudflared:2026.12.1 #  {"$imagepolicy": "flux-system:cloudflared-policy"}
+        image: cloudflare/cloudflared:2026.12.2 #  {"$imagepolicy": "flux-system:cloudflared-policy"}
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true # writes nothing to disk
