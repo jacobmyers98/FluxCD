@@ -8,7 +8,7 @@ kind: Kustomization
 resources:
   - ../backtest/overlays/home
 images:
-  - name: ghcr.io/jacobmyers98/backtester   # API Deployment + data-update CronJob (one tag for both)
+  - name: ghcr.io/jacobmyers98/backtester # API Deployment + data-update CronJob (one tag for both)
     newTag: 0.12.1 # {"$imagepolicy": "flux-system:backtester-policy:tag"}
-  - name: nginxinc/nginx-unprivileged       # report-web (serves the HTML reports)
-    newTag: 1.30.4-alpine # {"$imagepolicy": "flux-system:nginx-unprivileged-policy:tag"}
+  - name: nginxinc/nginx-unprivileged # report-web (serves the HTML reports)
+    newTag: 1.31.7-alpine # {"$imagepolicy": "flux-system:nginx-unprivileged-policy:tag"}
