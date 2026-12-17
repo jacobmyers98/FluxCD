@@ -27,3 +27,55 @@ spec:
   policy:
     semver:
       range: ">=3.2.0 <4.0.0"   # Immich 3.x; a major needs its release notes read first
+---
+# Backtester (own image, built + pushed from the backtester repo). Pushing a new semver tag to ghcr
+# now deploys it (API + data-update CronJob) at the next automation run. Setter is in
+# apps/infrastructure/backtest-images/kustomization.yaml (not in backtest/, which is rsynced with --delete).
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: backtester
+  namespace: flux-system
+spec:
+  image: ghcr.io/jacobmyers98/backtester   # public package, no pull secret
+  interval: 1h
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: backtester-policy
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: backtester
+  filterTags:
+    pattern: '^\d+\.\d+\.\d+$'   # release tags only
+  policy:
+    semver:
+      range: ">=0.12.1 <1.0.0"
+---
+# nginx-unprivileged for the backtester's report site. Tags like 1.30.4-alpine; the -alpine-slim/-perl/
+# -otel and alpine3.x variants are skipped. Allows nginx mainline (odd minors) as well as stable.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: nginx-unprivileged
+  namespace: flux-system
+spec:
+  image: nginxinc/nginx-unprivileged
+  interval: 6h
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: nginx-unprivileged-policy
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: nginx-unprivileged
+  filterTags:
+    pattern: '^(?P<ver>\d+\.\d+\.\d+)-alpine$'
+    extract: '$ver'
+  policy:
+    semver:
+      range: ">=1.30.4 <2.0.0"

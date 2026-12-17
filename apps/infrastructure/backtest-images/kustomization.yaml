@@ -1,0 +1,14 @@
+# Wrapper around the backtester overlay, only to pin its image tags with setter comments.
+# Why a separate folder: apps/infrastructure/backtest/ is rsynced from the backtester repo's k8s/
+# with --delete, which would erase setter comments (and revert automation bumps) put there.
+# The tags below override whatever tag the rsynced manifests carry, so the k8s/ tags no longer
+# matter for this cluster. Image automation (apps/image-automation/infrastructure.yaml) bumps them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../backtest/overlays/home
+images:
+  - name: ghcr.io/jacobmyers98/backtester   # API Deployment + data-update CronJob (one tag for both)
+    newTag: 0.12.1 # {"$imagepolicy": "flux-system:backtester-policy:tag"}
+  - name: nginxinc/nginx-unprivileged       # report-web (serves the HTML reports)
+    newTag: 1.30.4-alpine # {"$imagepolicy": "flux-system:nginx-unprivileged-policy:tag"}
