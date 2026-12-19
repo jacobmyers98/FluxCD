@@ -236,7 +236,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: valkey
-        image: valkey/valkey:9.0.9-alpine # {"$imagepolicy": "flux-system:valkey-policy"}
+        image: valkey/valkey:9.2.2-alpine # {"$imagepolicy": "flux-system:valkey-policy"}
         # queue/cache only: nothing is saved to disk (a restart just empties it)
         command: ["sh", "-c", "exec valkey-server --requirepass \"$REDIS_PASSWORD\" --save '' --appendonly no"]
         securityContext:
