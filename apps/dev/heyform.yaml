@@ -1,14 +1,21 @@
 # HeyForm (2026-12-18): self-hosted form builder (Typeform-style), used for a "Let's go on a date" form.
-# Public through the Cloudflare tunnel (cloudflared in namespace plex, token mode: the public hostname
-# -> http://heyform.dev.svc.cluster.local:9157 is set in the Cloudflare dashboard, not here).
-#   heyform          the app (web UI + form pages + API), port 9157, uploads in /home/server/docker/heyform/upload
+# Two ways in, same hostname date.waffle-systems.com:
+#   INTERNET -> Cloudflare tunnel (cloudflared in plex, token mode; public hostname set in the Cloudflare
+#               dashboard: date.waffle-systems.com -> http://heyform-gate.dev.svc.cluster.local:8080)
+#               -> heyform-gate (nginx): ONLY the form pages + the 3 API calls a visitor needs
+#               (publicForm, openForm, completeSubmission; checked by heyform-gate/gate.js). Login, sign-up,
+#               password reset, dashboard, REST API, MCP, uploads: 404/403. Rate limited per visitor IP.
+#   HOME/TAILSCALE -> UDM DNS date.waffle-systems.com -> 192.168.1.254 (Cilium Ingress dev-tls) -> heyform
+#               directly: the full app, incl. the admin dashboard.
+# Turn the public side off/on: /home/server/heyform/heyform-public off|on|status (scales heyform-gate;
+# the Deployment has no `replicas` on purpose, so Flux keeps whatever was set by hand).
+#   heyform          the app, port 9157, uploads in /home/server/docker/heyform/upload
+#   heyform-gate     public gateway, port 8080 (config: heyform-gate/nginx.conf + gate.js)
 #   heyform-mongo    its database (/home/server/docker/heyform/mongo), only reachable from the app
 #   heyform-valkey   Redis-compatible queue/cache, no persistence (emptyDir), only reachable from the app
-# Network: Cilium policy #12 "heyform" in apps/network/cilium-network-mTLS.yaml. All three pods carry
-# own-policy=true, which leaves them out of the cluster-wide "any pod with mTLS" rule (#4), so ONLY
-# cloudflared can reach the app and only the app can reach its database/cache.
+# Network: Cilium policy #12 "heyform" in apps/network/cilium-network-mTLS.yaml. All pods carry
+# own-policy=true, which leaves them out of the cluster-wide "any pod with mTLS" rule (#4).
 # Keys/passwords: SOPS secret secret.heyform.yaml. The form itself: /home/server/heyform/make-date-form.py.
-# Admin without Cloudflare: kubectl -n dev port-forward svc/heyform 9157  ->  http://127.0.0.1:9157
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -66,7 +73,7 @@ spec:
         - name: APP_HOMEPAGE_URL
           value: https://date.waffle-systems.com # must match the Cloudflare public hostname (links, cookies)
         - name: APP_DISABLE_REGISTRATION
-          value: "false" # set to "true" once the owner's account exists, so strangers can't sign up
+          value: "false" # set to "true" once the owner's account exists (sign-up is only reachable from home anyway: the gate blocks it)
         - name: VERIFY_USER_EMAIL
           value: "false" # no SMTP configured
         - name: MONGO_URI
@@ -286,3 +293,88 @@ spec:
   ports:
   - port: 6379
     targetPort: 6379
+---
+# Public gateway (see the top of this file). No `replicas:` on purpose: heyform-public off/on scales it
+# and Flux doesn't undo that. Config comes from configMapGenerator (name gets a hash, so edits roll the pod).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heyform-gate
+  namespace: dev
+  labels:
+    app: heyform-gate
+spec:
+  selector:
+    matchLabels:
+      app: heyform-gate
+  template:
+    metadata:
+      labels:
+        app: heyform-gate
+        own-policy: "true"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101 # the image's nginx user
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: nginx
+        image: nginxinc/nginx-unprivileged:1.31.7-alpine # {"$imagepolicy": "flux-system:nginx-unprivileged-policy"}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        ports:
+        - containerPort: 8080
+        readinessProbe:
+          httpGet:
+            path: /gate-health
+            port: 8080
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /gate-health
+            port: 8080
+          periodSeconds: 30
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 500m
+            memory: 128Mi
+        volumeMounts:
+        - name: config
+          mountPath: /etc/nginx/nginx.conf
+          subPath: nginx.conf
+          readOnly: true
+        - name: config
+          mountPath: /etc/nginx/njs/gate.js
+          subPath: gate.js
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: config
+        configMap:
+          name: heyform-gate
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heyform-gate
+  namespace: dev
+spec:
+  selector:
+    app: heyform-gate
+  ports:
+  - port: 8080
+    targetPort: 8080

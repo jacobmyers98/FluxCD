@@ -321,3 +321,34 @@ spec:
             name: port-service-snapotter
             port:
               number: 1349
+
+---
+
+# ---- dev: HeyForm admin (2026-12-18) ----
+# Home/Tailscale only (UDM DNS date.waffle-systems.com -> 192.168.1.254): the FULL app incl. login and
+# dashboard. From the internet the same hostname goes through the Cloudflare tunnel to heyform-gate
+# instead (form pages only), see apps/dev/heyform.yaml.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dev-tls
+  namespace: dev
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: cilium
+  tls:
+  - hosts:
+    - date.waffle-systems.com
+    secretName: dev-tls
+  rules:
+  - host: date.waffle-systems.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: heyform
+            port:
+              number: 9157
