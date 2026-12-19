@@ -58,7 +58,7 @@ spec:
 ---
 
 # 4: mTLS everywhere (cluster-wide). Selects every pod except those in kube-system /
-# cilium-spire / flux-system / kubevirt and except pods labelled exposed=nodeport.
+# cilium-spire / flux-system / kubevirt and except pods labelled exposed=nodeport or own-policy=true.
 # It allows incoming traffic from any pod in the cluster, but only with mutual TLS.
 # Side effect: every selected pod becomes "deny incoming unless allowed", so outside
 # traffic (Ingress, LAN, Tailscale) needs an extra rule in a namespace policy below.
@@ -83,6 +83,10 @@ spec:
       operator: NotIn
       values:
       - nodeport
+    - key: "own-policy"     # pods with their own, stricter policy (HeyForm, #12): rules only ADD access,
+      operator: NotIn       # so a strict policy does nothing while this rule lets every pod in
+      values:
+      - "true"
   ingress:
   - fromEndpoints:
     - matchLabels: {}
@@ -741,3 +745,112 @@ spec:
     - ports:
       - port: "2283"
         protocol: TCP
+
+---
+
+# 12: HeyForm (dev, 2026-12-18), public on the internet through the Cloudflare tunnel. Its pods carry
+# own-policy=true, so rule #4 doesn't select them and ONLY the paths below exist (all with mTLS):
+#   cloudflared (plex)  -> heyform :9157      (the tunnel; nothing else: no Ingress, LAN, Tailscale or NodePort)
+#   node (kubelet)      -> heyform :9157      (health probes)
+#   heyform             -> heyform-mongo :27017, heyform-valkey :6379
+#   heyform             -> DNS, and the INTERNET on 443 only (image proxy, webhooks). Private ranges are
+#                          excluded, so a form owner can't make it fetch LAN/cluster addresses ("world"
+#                          alone would include the LAN).
+#   heyform-mongo / heyform-valkey: no outgoing traffic at all.
+# Admin access without Cloudflare: kubectl port-forward (goes straight into the pod, not through policy).
+apiVersion: "cilium.io/v2"
+kind: CiliumNetworkPolicy
+metadata:
+  name: heyform
+  namespace: dev
+specs:
+  - endpointSelector:
+      matchLabels:
+        app: heyform
+    ingress:
+    - fromEndpoints:
+      - matchLabels:
+          k8s:io.kubernetes.pod.namespace: plex
+          app: cloudflared
+      toPorts:
+      - ports:
+        - port: "9157"
+          protocol: TCP
+      authentication:
+        mode: "required"
+    - fromEntities:
+      - host
+      toPorts:
+      - ports:
+        - port: "9157"
+          protocol: TCP
+    egress:
+    - toEndpoints:
+      - matchLabels:
+          k8s:io.kubernetes.pod.namespace: kube-system
+          k8s-app: kube-dns
+      toPorts:
+      - ports:
+        - port: "53"
+          protocol: ANY
+    - toEndpoints:
+      - matchLabels:
+          app: heyform-mongo
+      toPorts:
+      - ports:
+        - port: "27017"
+          protocol: TCP
+      authentication:
+        mode: "required"
+    - toEndpoints:
+      - matchLabels:
+          app: heyform-valkey
+      toPorts:
+      - ports:
+        - port: "6379"
+          protocol: TCP
+      authentication:
+        mode: "required"
+    - toCIDRSet:
+      - cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 100.64.0.0/10
+        - 169.254.0.0/16
+        - 127.0.0.0/8
+      toPorts:
+      - ports:
+        - port: "443"
+          protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        app: heyform-mongo
+    ingress:
+    - fromEndpoints:
+      - matchLabels:
+          app: heyform
+      toPorts:
+      - ports:
+        - port: "27017"
+          protocol: TCP
+      authentication:
+        mode: "required"
+    egress:
+    - {}
+  - endpointSelector:
+      matchLabels:
+        app: heyform-valkey
+    ingress:
+    - fromEndpoints:
+      - matchLabels:
+          app: heyform
+      toPorts:
+      - ports:
+        - port: "6379"
+          protocol: TCP
+      authentication:
+        mode: "required"
+    egress:
+    - {}

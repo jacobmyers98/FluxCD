@@ -8,3 +8,5 @@ resources:
   - secret.cloud-init.yaml        # the VM's cloud-init config (SOPS)
   - slurm-lab.yaml                # Slurm practice cluster: 3 KubeVirt VMs (controller + 2 compute)
   - secret.slurm-munge.yaml       # shared munge key for the Slurm VMs (SOPS)
+  - heyform.yaml                  # HeyForm form builder (date form), public via the Cloudflare tunnel; Cilium policy #12
+  - secret.heyform.yaml           # its keys + DB/cache passwords (SOPS)

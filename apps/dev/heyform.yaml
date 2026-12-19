@@ -1,0 +1,288 @@
+# HeyForm (2026-12-18): self-hosted form builder (Typeform-style), used for a "Let's go on a date" form.
+# Public through the Cloudflare tunnel (cloudflared in namespace plex, token mode: the public hostname
+# -> http://heyform.dev.svc.cluster.local:9157 is set in the Cloudflare dashboard, not here).
+#   heyform          the app (web UI + form pages + API), port 9157, uploads in /home/server/docker/heyform/upload
+#   heyform-mongo    its database (/home/server/docker/heyform/mongo), only reachable from the app
+#   heyform-valkey   Redis-compatible queue/cache, no persistence (emptyDir), only reachable from the app
+# Network: Cilium policy #12 "heyform" in apps/network/cilium-network-mTLS.yaml. All three pods carry
+# own-policy=true, which leaves them out of the cluster-wide "any pod with mTLS" rule (#4), so ONLY
+# cloudflared can reach the app and only the app can reach its database/cache.
+# Keys/passwords: SOPS secret secret.heyform.yaml. The form itself: /home/server/heyform/make-date-form.py.
+# Admin without Cloudflare: kubectl -n dev port-forward svc/heyform 9157  ->  http://127.0.0.1:9157
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: heyform-mongo-init
+  namespace: dev
+data:
+  # runs once, on the first start with an empty data dir: a user that may only use the "heyform" database
+  create-heyform-user.js: |
+    db.getSiblingDB("heyform").createUser({
+      user: process.env.MONGO_USER,
+      pwd: process.env.MONGO_PASSWORD,
+      roles: [{ role: "readWrite", db: "heyform" }],
+    });
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heyform
+  namespace: dev
+  labels:
+    app: heyform
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: heyform
+  template:
+    metadata:
+      labels:
+        app: heyform
+        own-policy: "true" # excluded from Cilium policy #4; policy #12 decides who gets in
+    spec:
+      automountServiceAccountToken: false # never calls the Kubernetes API
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001 # container_user (tested 2026-12-18: runs fine non-root with a read-only root fs)
+        runAsGroup: 1004
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: heyform
+        image: heyform/community-edition:v3.0.8 # {"$imagepolicy": "flux-system:heyform-policy"}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        ports:
+        - containerPort: 9157
+        env:
+        - name: APP_HOMEPAGE_URL
+          value: https://date.waffle-systems.com # must match the Cloudflare public hostname (links, cookies)
+        - name: APP_DISABLE_REGISTRATION
+          value: "false" # set to "true" once the owner's account exists, so strangers can't sign up
+        - name: VERIFY_USER_EMAIL
+          value: "false" # no SMTP configured
+        - name: MONGO_URI
+          value: mongodb://heyform-mongo:27017/heyform
+        - name: REDIS_HOST
+          value: heyform-valkey
+        - name: REDIS_PORT
+          value: "6379"
+        - name: TZ
+          value: America/Denver
+        envFrom:
+        - secretRef:
+            name: heyform-secret # SESSION_KEY, FORM_ENCRYPTION_KEY, INTEGRATION_ENCRYPTION_KEY, MONGO_USER/PASSWORD, REDIS_PASSWORD (+ Mongo root, unused here)
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 9157
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 9157
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          failureThreshold: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
+        volumeMounts:
+        - name: upload
+          mountPath: /app/packages/server/static/upload
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: upload
+        hostPath:
+          path: /home/server/docker/heyform/upload # server:container_user, mode 2770
+          type: Directory
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heyform
+  namespace: dev
+spec:
+  selector:
+    app: heyform
+  ports:
+  - port: 9157
+    targetPort: 9157
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heyform-mongo
+  namespace: dev
+  labels:
+    app: heyform-mongo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: heyform-mongo
+  template:
+    metadata:
+      labels:
+        app: heyform-mongo
+        own-policy: "true"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1004
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: mongodb
+        image: mongo:8.0.40 # {"$imagepolicy": "flux-system:mongo-policy"}
+        args: ["--wiredTigerCacheSizeGB", "0.25"]
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        envFrom:
+        - secretRef:
+            name: heyform-secret # MONGO_INITDB_ROOT_* + MONGO_USER/PASSWORD for the init script
+        ports:
+        - containerPort: 27017
+        readinessProbe:
+          exec:
+            command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+        volumeMounts:
+        - name: data
+          mountPath: /data/db
+        - name: init
+          mountPath: /docker-entrypoint-initdb.d
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: data
+        hostPath:
+          path: /home/server/docker/heyform/mongo # server:container_user, mode 2770
+          type: Directory
+      - name: init
+        configMap:
+          name: heyform-mongo-init
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heyform-mongo
+  namespace: dev
+spec:
+  selector:
+    app: heyform-mongo
+  ports:
+  - port: 27017
+    targetPort: 27017
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heyform-valkey
+  namespace: dev
+  labels:
+    app: heyform-valkey
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: heyform-valkey
+  template:
+    metadata:
+      labels:
+        app: heyform-valkey
+        own-policy: "true"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999 # the image's valkey user
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: valkey
+        image: valkey/valkey:9.0.9-alpine # {"$imagepolicy": "flux-system:valkey-policy"}
+        # queue/cache only: nothing is saved to disk (a restart just empties it)
+        command: ["sh", "-c", "exec valkey-server --requirepass \"$REDIS_PASSWORD\" --save '' --appendonly no"]
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: heyform-secret
+              key: REDIS_PASSWORD
+        - name: REDISCLI_AUTH # lets the probe's valkey-cli log in
+          valueFrom:
+            secretKeyRef:
+              name: heyform-secret
+              key: REDIS_PASSWORD
+        ports:
+        - containerPort: 6379
+        readinessProbe:
+          exec:
+            command: ["valkey-cli", "ping"]
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 256Mi
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: data
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heyform-valkey
+  namespace: dev
+spec:
+  selector:
+    app: heyform-valkey
+  ports:
+  - port: 6379
+    targetPort: 6379

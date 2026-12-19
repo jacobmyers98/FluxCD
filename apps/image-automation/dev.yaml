@@ -179,3 +179,52 @@ spec:
   policy:
     semver:
       range: ">=2026.10.19"   # date tags YYYY.M.D-<commit>; the date is compared as a version
+---
+# HeyForm (apps/dev/heyform.yaml, 2026-12-18). Tags are vX.Y.Z (plus -rc.N pre-releases, which
+# semver skips). MongoDB there shares mongo-policy above.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: heyform
+  namespace: flux-system
+spec:
+  image: heyform/community-edition
+  interval: 6h
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: heyform-policy
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: heyform
+  filterTags:
+    pattern: '^v\d+\.\d+\.\d+$'
+  policy:
+    semver:
+      range: ">=3.0.8 <4.0.0"
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: valkey
+  namespace: flux-system
+spec:
+  image: valkey/valkey
+  interval: 6h
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: valkey-policy
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: valkey
+  filterTags:
+    pattern: '^(?P<v>\d+\.\d+\.\d+)-alpine$'
+    extract: '$v'
+  policy:
+    semver:
+      range: ">=9.0.9 <10.0.0"   # HeyForm's queue/cache (no data kept), so minor upgrades are safe
