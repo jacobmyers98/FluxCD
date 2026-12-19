@@ -9,7 +9,8 @@
 #               directly: the full app, incl. the admin dashboard; only /form/ + /gate-assets/ go through the
 #               gate there too, so form pages look the same at home.
 # The gate also adds heyform-gate/runaway.js to every form page: the "No" of "Do you want to go on a date?"
-# runs away from the cursor / finger / N key.
+# runs away from the cursor / finger / N key. It also adds heyform-gate/datepicker.js: a "📅 Pick a date"
+# button under every date question that opens the phone's / browser's date picker.
 # Turn the form off/on: /home/server/heyform/heyform-public off|on|status (scales heyform-gate; form links
 # stop working everywhere, the dashboard at home keeps working; the Deployment has no `replicas` on
 # purpose, so Flux keeps whatever was set by hand).
@@ -365,6 +366,10 @@ spec:
         - name: config
           mountPath: /etc/nginx/njs/runaway.js
           subPath: runaway.js
+          readOnly: true
+        - name: config
+          mountPath: /etc/nginx/njs/datepicker.js
+          subPath: datepicker.js
           readOnly: true
         - name: tmp
           mountPath: /tmp
