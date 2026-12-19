@@ -421,6 +421,13 @@ spec:
         kind: HelmRepository
         name: prometheus-community
         namespace: flux-system
+  # Helm never updates CRDs on upgrade by default, so the operator (v0.96) ran on v0.81 CRDs and every
+  # sync failed writing ServiceMonitor status ("not found": no status subresource) =
+  # PrometheusOperatorSyncFailed. CreateReplace keeps the CRDs at the chart's version (2026-12-19).
+  install:
+    crds: CreateReplace
+  upgrade:
+    crds: CreateReplace
   values:
     defaultRules:
       # Turn off rule groups for components kubeadm doesn't expose to Prometheus (etcd,
