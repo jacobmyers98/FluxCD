@@ -16,3 +16,4 @@ configMapGenerator:
     files:
       - heyform-gate/nginx.conf
       - heyform-gate/gate.js
+      - heyform-gate/runaway.js        # the runaway "No" button, added to form pages

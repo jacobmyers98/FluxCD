@@ -6,9 +6,13 @@
 #               (publicForm, openForm, completeSubmission; checked by heyform-gate/gate.js). Login, sign-up,
 #               password reset, dashboard, REST API, MCP, uploads: 404/403. Rate limited per visitor IP.
 #   HOME/TAILSCALE -> UDM DNS date.waffle-systems.com -> 192.168.1.254 (Cilium Ingress dev-tls) -> heyform
-#               directly: the full app, incl. the admin dashboard.
-# Turn the public side off/on: /home/server/heyform/heyform-public off|on|status (scales heyform-gate;
-# the Deployment has no `replicas` on purpose, so Flux keeps whatever was set by hand).
+#               directly: the full app, incl. the admin dashboard; only /form/ + /gate-assets/ go through the
+#               gate there too, so form pages look the same at home.
+# The gate also adds heyform-gate/runaway.js to every form page: the "No" of "Do you want to go on a date?"
+# runs away from the cursor / finger / N key.
+# Turn the form off/on: /home/server/heyform/heyform-public off|on|status (scales heyform-gate; form links
+# stop working everywhere, the dashboard at home keeps working; the Deployment has no `replicas` on
+# purpose, so Flux keeps whatever was set by hand).
 #   heyform          the app, port 9157, uploads in /home/server/docker/heyform/upload
 #   heyform-gate     public gateway, port 8080 (config: heyform-gate/nginx.conf + gate.js)
 #   heyform-mongo    its database (/home/server/docker/heyform/mongo), only reachable from the app
@@ -357,6 +361,10 @@ spec:
         - name: config
           mountPath: /etc/nginx/njs/gate.js
           subPath: gate.js
+          readOnly: true
+        - name: config
+          mountPath: /etc/nginx/njs/runaway.js
+          subPath: runaway.js
           readOnly: true
         - name: tmp
           mountPath: /tmp

@@ -753,6 +753,7 @@ spec:
 #   cloudflared (plex)       -> heyform-gate :8080   (the internet; the gate only passes form pages + 3 API calls)
 #   heyform-gate             -> heyform :9157
 #   Ingress (LAN), Tailscale -> heyform :9157        (home access = full app incl. admin; no NodePort)
+#   Ingress (LAN), Tailscale -> heyform-gate :8080   (form pages at home, so they get the runaway "No" too)
 #   node (kubelet)           -> heyform :9157, heyform-gate :8080 (health probes)
 #   heyform                  -> heyform-mongo :27017, heyform-valkey :6379
 #   heyform                  -> DNS, and the INTERNET on 443 only (image proxy, webhooks). Private ranges are
@@ -782,6 +783,15 @@ specs:
         mode: "required"
     - fromEntities:
       - host
+      - ingress
+      toPorts:
+      - ports:
+        - port: "8080"
+          protocol: TCP
+    - fromEndpoints:
+      - matchLabels:
+          k8s:io.kubernetes.pod.namespace: kube-system
+          app: tailscale
       toPorts:
       - ports:
         - port: "8080"
