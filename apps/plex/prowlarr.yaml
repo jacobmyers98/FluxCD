@@ -4,7 +4,7 @@ metadata:
   name: port-service-prowlarr
   namespace: plex
 spec:
-  type: ClusterIP   # reached via the HTTPS Ingress; was NodePort 30003 until 2026-11-25
+  type: ClusterIP # reached via the HTTPS Ingress; was NodePort 30003 until 2026-11-25
   selector:
     app: prowlarr
   ports:
@@ -48,26 +48,26 @@ spec:
       labels:
         app: prowlarr
     spec:
-      automountServiceAccountToken: false   # neither container calls the Kubernetes API
+      automountServiceAccountToken: false # neither container calls the Kubernetes API
       securityContext:
         runAsUser: 1001
         runAsGroup: 1004
         fsGroup: 1004
         seccompProfile:
-          type: RuntimeDefault              # block rarely used kernel calls
+          type: RuntimeDefault # block rarely used kernel calls
       initContainers:
       - name: flaresolverr
         image: ghcr.io/flaresolverr/flaresolverr:v3.5.2 # {"$imagepolicy": "flux-system:flaresolverr-policy"}
         imagePullPolicy: Always
         restartPolicy: Always
         securityContext:
-          runAsUser: 1000                   # the image's own "flaresolverr" user (was root)
+          runAsUser: 1000 # the image's own "flaresolverr" user (was root)
           runAsGroup: 1000
           runAsNonRoot: true
           allowPrivilegeEscalation: false
           capabilities:
             drop:
-              - ALL
+            - ALL
         # no "ports:": FlareSolverr has no login, so it only listens inside the pod (Prowlarr uses http://localhost:8191)
         resources:
           requests:
@@ -78,14 +78,14 @@ spec:
             memory: 2Gi
         env:
         - name: HOST
-          value: "127.0.0.1"                # not reachable from other pods, the node, the LAN or Tailscale
+          value: "127.0.0.1" # not reachable from other pods, the node, the LAN or Tailscale
         - name: LOG_LEVEL
           value: "info"
         - name: CAPTCHA_SOLVER
           value: "none"
       containers:
       - name: prowlarr
-        image: linuxserver/prowlarr:3.1.0 #  {"$imagepolicy": "flux-system:prowlarr-policy"}
+        image: linuxserver/prowlarr:3.2.1 #  {"$imagepolicy": "flux-system:prowlarr-policy"}
         env:
         - name: PUID
           value: "1001"
