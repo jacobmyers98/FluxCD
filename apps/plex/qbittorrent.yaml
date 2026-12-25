@@ -11,13 +11,11 @@ spec:
       protocol: TCP
       port: 8080
       targetPort: 8080
-    # torrent port 34567 removed: peers reach qBittorrent through the VPN (gluetun), never through this Service
+      # torrent port 34567 removed: peers reach qBittorrent through the VPN (gluetun), never through this Service
   selector:
     app: qbittorrent
-  type: ClusterIP   # reached via the HTTPS Ingress; was NodePort 30004-30006 until 2026-11-25
-
+  type: ClusterIP # reached via the HTTPS Ingress; was NodePort 30004-30006 until 2026-11-25
 ---
-
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -114,7 +112,7 @@ spec:
       # Starts only after vpn-check successfully exits
       # ---------------------------------------------------------
       - name: qbittorrent
-        image: lscr.io/linuxserver/qbittorrent:5.3.1 #  {"$imagepolicy": "flux-system:qbittorrent-policy"}
+        image: lscr.io/linuxserver/qbittorrent:5.3.2 #  {"$imagepolicy": "flux-system:qbittorrent-policy"}
         imagePullPolicy: Always
         env:
         - name: PUID
@@ -136,7 +134,7 @@ spec:
         - name: qbit-config
           mountPath: /config
         - name: torrent-downloads
-          mountPath: /downloads   # only /mnt/Media/Torrent; the whole drive (photos, Important, library) is not mounted since 2026-11-27
+          mountPath: /downloads # only /mnt/Media/Torrent; the whole drive (photos, Important, library) is not mounted since 2026-11-27
       volumes:
       - name: qbit-config
         hostPath:
