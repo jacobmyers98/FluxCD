@@ -24,6 +24,12 @@
 #     rping -s / rping -c -a <peer-ip>. No real IB fabric: no subnet manager, LIDs are 0, ibstat
 #     shows Ethernet; ibnetdiscover/opensm don't apply. memlock is unlimited for users and slurmd
 #     (RDMA pins memory), and slurm.conf keeps srun from copying the login shell's memlock limit.
+#   - Simulated BMC (ipmi-setup.sh, service ipmi-sim): every VM answers IPMI on UDP 623, user
+#     admin / labpass (lab only, controls nothing real). `bmc sdr elist`, `bmc sel elist`,
+#     `bmc -H slurm-node1 power cycle` (bmc = ipmitool wrapper). Break sensors by writing to
+#     /run/ipmi-lab/ (echo 95 | sudo tee /run/ipmi-lab/gpu0_temp; psu1/psu2: 1 ok, 3 failed,
+#     9 no AC). Power commands only change a state file, never the VM. There is no
+#     /dev/ipmi0 (always use the LAN interface) and no serial-over-LAN.
 #   - slurm-ctl exports /home over NFSv4; the compute nodes mount it (shared job output, and a
 #     cluster SSH key for fedora so `ssh slurm-node1` works between the VMs).
 #   - ConfigMap "slurm-lab-config" (slurm.conf, cgroup.conf, gres.conf, setup.sh) and Secret
@@ -153,6 +159,164 @@ data:
       systemctl enable --now slurmd
     fi
     echo "slurm-lab setup done ($ROLE)"
+    # extra, last on purpose: if it fails, Slurm is already up
+    bash /mnt/slurmcfg/ipmi-setup.sh || echo "ipmi-lab setup FAILED"
+  ipmi-setup.sh: |
+    #!/bin/bash
+    # Simulated BMC (OpenIPMI's ipmi_sim) on this VM, UDP 623. Safe to re-run: resets the fake
+    # sensors, but keeps the event log. Called last by setup.sh; a failure here doesn't affect Slurm.
+    set -euxo pipefail
+    for i in 1 2 3; do dnf install -y ipmitool OpenIPMI-lanserv && break; sleep 20; done
+    # This unit loads the driver for a REAL BMC, which a VM doesn't have, so it would always fail
+    systemctl disable --now ipmi.service 2>/dev/null || true
+    systemctl reset-failed ipmi.service 2>/dev/null || true
+    mkdir -p /etc/ipmi-lab /var/lib/ipmi-lab
+
+    cat > /etc/ipmi-lab/lan.conf <<EOF
+    name "$(hostname -s)"
+    set_working_mc 0x20
+      startlan 1
+        addr 0.0.0.0 623
+        priv_limit admin
+        allowed_auths_callback none md2 md5 straight
+        allowed_auths_user none md2 md5 straight
+        allowed_auths_operator none md2 md5 straight
+        allowed_auths_admin none md2 md5 straight
+        guid $(tr -d '\n-' < /etc/machine-id)
+      endlan
+      # Power and boot device go through this script; startcmd alone makes ipmi_sim refuse power commands
+      chassis_control "/usr/local/libexec/ipmi-lab-chassis 0x20"
+      user 1 false "" "" user 10 none md2 md5 straight
+      user 2 true "admin" "labpass" admin 10 none md2 md5 straight
+    EOF
+
+    # The "server" the BMC controls is only a set of state files, NOT the VM. ipmi_sim calls:
+    #   <script> 0x20 get power boot        -> prints "power:1" ...
+    #   <script> 0x20 set power 0 boot pxe
+    mkdir -p /usr/local/libexec
+    cat > /usr/local/libexec/ipmi-lab-chassis <<'EOF'
+    #!/bin/bash
+    D=/var/lib/ipmi-lab
+    echo "$(date '+%F %T') $*" >> "$D/chassis.log"
+    shift; op="$1"; shift
+    while [ $# -gt 0 ]; do
+      if [ "$op" = get ]; then
+        case "$1" in
+          power) echo "power:$(cat $D/power 2>/dev/null || echo 1)" ;;
+          boot)  echo "boot:$(cat $D/boot 2>/dev/null || echo default)" ;;
+          *) echo "unknown parameter $1"; exit 1 ;;
+        esac
+        shift
+      else
+        case "$1" in
+          power|boot) echo "$2" > "$D/$1" ;;
+          shutdown) echo 0 > "$D/power" ;;  # `power soft`: the OS shuts down cleanly
+          reset|identify) ;;                # nothing to do: only logged
+          *) echo "unknown parameter $1"; exit 1 ;;
+        esac
+        shift; shift || true
+      fi
+    done
+    EOF
+    chmod 755 /usr/local/libexec/ipmi-lab-chassis
+
+    # Sensors, sensor records (SDR) and inventory (FRU), as raw IPMI bytes
+    cat > /etc/ipmi-lab/gen.py <<'EOF'
+    import os, socket
+    SENS = "/run/ipmi-lab"
+    os.makedirs(SENS, exist_ok=True)
+    host = socket.gethostname().split(".")[0]
+    out = ["mc_setbmc 0x20",
+           "mc_add 0x20 0 no-device-sdrs 0x23 9 8 0x9f 0x1291 0xf02",
+           "sel_enable 0x20 1000 0x0a",
+           "sensor_add 0x20 0 0 35 0x6f event-only"]   # sensor 0 must be the watchdog
+
+    def hx(bs): return " ".join("0x%02x" % b for b in bs)
+    def bits(n): return format(n, "015b")
+    def sdr(rtype, body, name):
+        body = body + [0xC0 | len(name)] + list(name.encode())
+        out.append("main_sdr_add 0x20 " + hx([0, 0, 0x51, rtype, len(body)] + body))
+    def write(f, v):
+        with open(f"{SENS}/{f}", "w") as fh: fh.write(f"{v}\n")
+
+    # num, name, file, start value, file units per raw step, sensor type, unit, M, Rexp, entity,
+    # thresholds in raw steps: (lower non-crit, lower crit, lower non-rec, upper non-crit, upper crit, upper non-rec)
+    N = None
+    ANALOG = [
+     (1, "CPU Temp",   "cpu_temp",   45,    1,   1, 1,  1,   0, (3, 1),    (N, N, N, 80, 90, 100)),
+     (2, "Inlet Temp", "inlet_temp", 24,    1,   1, 1,  1,   0, (0x37, 1), (N, N, N, 35, 42, 47)),
+     (3, "GPU0 Temp",  "gpu0_temp",  38,    1,   1, 1,  1,   0, (0x0b, 1), (N, N, N, 83, 90, 95)),
+     (4, "GPU1 Temp",  "gpu1_temp",  39,    1,   1, 1,  1,   0, (0x0b, 2), (N, N, N, 83, 90, 95)),
+     (5, "FAN1",       "fan1",       8000,  100, 4, 18, 100, 0, (0x1d, 1), (20, 10, 5, N, N, N)),
+     (6, "FAN2",       "fan2",       8100,  100, 4, 18, 100, 0, (0x1d, 2), (20, 10, 5, N, N, N)),
+     (7, "P12V",       "p12v",       12000, 100, 2, 4,  1,  -1, (7, 1),    (114, 108, 102, 126, 132, 138)),
+    ]
+    for num, name, f, val, div, typ, unit, m, rexp, ent, thr in ANALOG:
+        write(f, val)
+        mask = sum(1 << i for i, t in enumerate(thr) if t is not None)
+        # event bits: lower thresholds "going low" = 0,2,4; upper "going high" = 7,9,11
+        ev = sum(1 << b for b, t in zip((0, 2, 4, 7, 9, 11), thr) if t is not None)
+        v = [t or 0 for t in thr]
+        out.append(f"sensor_add 0x20 0 {num} {typ} 1 poll 1000 file \"{SENS}/{f}\" div={div}")
+        out.append(f"sensor_set_threshold 0x20 0 {num} settable {mask:06b} " + " ".join(str(x) for x in reversed(v)))
+        out.append(f"sensor_set_event_support 0x20 0 {num} enable scanning per-state " + " ".join([bits(ev)] * 4))
+        sdr(1, [0x20, 0, num, *ent, 0x7f, 0x48, typ, 1, ev & 255, ev >> 8, ev & 255, ev >> 8, mask, mask,
+                0, unit, 0, 0, m, 0, 0, 0, 0, (rexp & 15) << 4, 0, val // div, 0, 0, 255, 0,
+                v[5], v[4], v[3], v[2], v[1], v[0], 0, 0, 0, 0, 0], name)
+
+    # Power supplies: the file is a bitmask, 1 = present, +2 = failed, +8 = no AC input
+    # (no initstate= here: this ipmi_sim silently stops reading the file at that option)
+    for num, name, f, inst in ((8, "PSU1 Status", "psu1", 1), (9, "PSU2 Status", "psu2", 2)):
+        write(f, 1)
+        out.append(f"sensor_add 0x20 0 {num} 8 0x6f poll 1000 file \"{SENS}/{f}\"")
+        out.append(f"sensor_set_event_support 0x20 0 {num} enable scanning per-state " + " ".join([bits(0x0b)] * 4))
+        sdr(2, [0x20, 0, num, 0x0a, inst, 0x67, 0x40, 8, 0x6f, 0x0b, 0, 0x0b, 0, 0x0b, 0,
+                0xC0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], name)
+
+    def area(head, fields):
+        b = head + sum(([0xC0 | len(s)] + list(s.encode()) for s in fields), []) + [0xC1]
+        b += [0] * (-(len(b) + 1) % 8)
+        b[1] = (len(b) + 1) // 8
+        return b + [-sum(b) & 255]
+    board = area([1, 0, 0, 0, 0, 0], ["Lab Systems", "Simulated GPU node", "SIM-" + host, "LAB-0001", ""])
+    prod = area([1, 0, 0], ["Lab Systems", host, "LAB-0001", "1.0", "SN-" + host, "", ""])
+    h = [1, 0, 0, 1, 1 + len(board) // 8, 0, 0]
+    fru = h + [-sum(h) & 255] + board + prod
+    out.append(f"mc_add_fru_data 0x20 0 {len(fru)} data " + hx(fru))
+    out.append("mc_enable 0x20")
+    open("/etc/ipmi-lab/bmc.emu", "w").write("\n".join(out) + "\n")
+    EOF
+
+    cat > /etc/systemd/system/ipmi-sim.service <<'EOF'
+    [Unit]
+    Description=Simulated BMC (ipmi_sim) on UDP 623
+    After=network-online.target
+    Wants=network-online.target
+    [Service]
+    ExecStartPre=/usr/bin/python3 /etc/ipmi-lab/gen.py
+    ExecStart=/usr/bin/ipmi_sim -n -c /etc/ipmi-lab/lan.conf -f /etc/ipmi-lab/bmc.emu -s /var/lib/ipmi-lab
+    # The BMC clock starts at 0 (event log says "Pre-Init"); set it. "-" = failure is not fatal
+    ExecStartPost=-/usr/bin/timeout 10 /bin/bash -c "until /usr/local/bin/bmc -N 1 -R 1 sel time set now; do sleep 1; done"
+    Restart=on-failure
+    [Install]
+    WantedBy=multi-user.target
+    EOF
+
+    # `bmc <args>` = ipmitool against this VM's BMC; `bmc -H slurm-node1 <args>` = another VM's
+    cat > /usr/local/bin/bmc <<'EOF'
+    #!/bin/bash
+    H=127.0.0.1
+    if [ "${1:-}" = -H ]; then H="$2"; shift 2; fi
+    # -C 3: name the cipher, because ipmi_sim cannot list its own (a warning on every call otherwise)
+    exec ipmitool -I lanplus -C 3 -H "$H" -U admin -P labpass "$@"
+    EOF
+    chmod 755 /usr/local/bin/bmc
+    systemctl daemon-reload
+    systemctl enable ipmi-sim
+    systemctl restart ipmi-sim
+    for i in $(seq 1 10); do timeout 3 bmc -N 1 -R 1 mc info >/dev/null 2>&1 && break; sleep 1; done
+    timeout 10 bmc mc info >/dev/null
+    echo "ipmi-lab setup done"
 ---
 # The three VMs differ only in name/hostname and the role passed to setup.sh.
 apiVersion: kubevirt.io/v1
