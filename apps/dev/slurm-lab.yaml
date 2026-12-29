@@ -32,6 +32,8 @@
 #     /dev/ipmi0 (always use the LAN interface) and no serial-over-LAN.
 #   - slurm-ctl exports /home over NFSv4; the compute nodes mount it (shared job output, and a
 #     cluster SSH key for fedora so `ssh slurm-node1` works between the VMs).
+#   - SELinux is enforcing on every VM (since 2026-12-29). Slurm, munge and ipmi_sim run as
+#     unconfined_service_t (Fedora has no policy for them). Denials: sudo ausearch -m AVC -ts boot
 #   - ConfigMap "slurm-lab-config" (slurm.conf, cgroup.conf, gres.conf, setup.sh) and Secret
 #     "slurm-munge" (secret.slurm-munge.yaml, SOPS) are attached to every VM as small read-only
 #     disks (serials slurmcfg / munge); cloud-init mounts them and runs setup.sh <role>.
@@ -108,9 +110,9 @@ data:
     ROLE="$1"
     mkdir -p /mnt/munge
     mount -o ro /dev/disk/by-id/virtio-munge /mnt/munge
-    # Fedora's SELinux policy has no rules for this ad-hoc layout; keep the lab about Slurm
-    setenforce 0 || true
-    sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
+    # SELinux stays enforcing (the image's default). The compute nodes' /home is NFS, and sshd may
+    # only read authorized_keys there with this boolean on; without it key logins fail
+    if [ "$ROLE" = compute ]; then setsebool -P use_nfs_home_dirs on; fi
     systemctl disable --now firewalld 2>/dev/null || true
     PKGS="munge slurm nfs-utils bind-utils iproute nmap-ncat tcpdump strace htop jq"
     # Soft-RoCE: rdma_rxe lives in kernel-modules-extra, which must match the running kernel
