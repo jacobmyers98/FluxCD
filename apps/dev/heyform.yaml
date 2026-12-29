@@ -11,7 +11,7 @@
 # The gate also adds heyform-gate/runaway.js to every form page: the "No" of "Do you want to go on a date?"
 # runs away from the cursor / finger / N key. It also adds heyform-gate/datepicker.js: a "📅 Pick a date"
 # button under every date question that opens the phone's / browser's date picker.
-# Turn the form off/on: /home/server/heyform/heyform-public off|on|status (scales heyform-gate; form links
+# Turn the form off/on: /home/server/docker/heyform/scripts/heyform-public off|on|status (scales heyform-gate; form links
 # stop working everywhere, the dashboard at home keeps working; the Deployment has no `replicas` on
 # purpose, so Flux keeps whatever was set by hand).
 #   heyform          the app, port 9157, uploads in /home/server/docker/heyform/upload
@@ -20,7 +20,7 @@
 #   heyform-valkey   Redis-compatible queue/cache, no persistence (emptyDir), only reachable from the app
 # Network: Cilium policy #12 "heyform" in apps/network/cilium-network-mTLS.yaml. All pods carry
 # own-policy=true, which leaves them out of the cluster-wide "any pod with mTLS" rule (#4).
-# Keys/passwords: SOPS secret secret.heyform.yaml. The form itself: /home/server/heyform/make-date-form.py.
+# Keys/passwords: SOPS secret secret.heyform.yaml. The form itself: /home/server/docker/heyform/scripts/make-date-form.py.
 apiVersion: v1
 kind: ConfigMap
 metadata:
