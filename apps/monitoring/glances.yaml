@@ -20,6 +20,10 @@ spec:
       containers:
       - name: glances
         image: nicolargo/glances:4.5.11 # {"$imagepolicy": "flux-system:glances-policy"}
+        securityContext:
+          appArmorProfile: # like the default profile, but its blocked host /proc reads are not logged
+            type: Localhost
+            localhostProfile: k8s-quiet-ptrace # must exist on the node: /etc/apparmor.d/k8s-quiet-ptrace
         env:
         - name: GLANCES_OPT
           value: "-w"
