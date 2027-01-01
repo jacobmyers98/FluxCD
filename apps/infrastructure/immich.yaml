@@ -230,6 +230,9 @@ spec:
                 capabilities:
                   drop: ["ALL"]
               env: # only the server talks to Postgres
+                # No GPU (it isn't used): the image asks for it, and after a host driver update the pod
+                # couldn't start until a reboot (2027-01-01).
+                NVIDIA_VISIBLE_DEVICES: void
                 DB_HOSTNAME: immich-postgres
                 DB_USERNAME: immich
                 DB_DATABASE_NAME: immich
