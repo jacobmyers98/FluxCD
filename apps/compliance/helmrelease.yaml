@@ -39,6 +39,12 @@ spec:
       # labels. Used by the Grafana "Trivy: Image by CVE" dashboard and the CVE list in "Trivy Operator -
       # Vulnerabilities". Fixable CVEs only (ignoreUnfixed below), so a few thousand series.
       metricsVulnIdEnabled: true
+      # Names behind the compliance numbers, for the Grafana "Compliance details" dashboard:
+      # trivy_compliance_info = one series per CIS/NSA/PSS control (~170), and the other two = one
+      # series per failed config check per resource (~2,700) / per node check.
+      metricsClusterComplianceInfo: true
+      metricsConfigAuditInfo: true
+      metricsInfraAssessmentInfo: true
     # Compliance reports stay on reportType: summary (chart default; the Grafana
     # Security Posture dashboard uses the summary counts).
     resources: # the operator pod itself (not the scan Jobs)
