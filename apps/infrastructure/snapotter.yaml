@@ -7,6 +7,8 @@ metadata:
     app: snapotter
 spec:
   replicas: 1
+  strategy:
+    type: Recreate # never two copies of its built-in Postgres on one data dir
   selector:
     matchLabels:
       app: snapotter
@@ -15,6 +17,10 @@ spec:
       labels:
         app: snapotter
     spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
       containers:
       - name: snapotter
         image: snapotter/snapotter:2.4.0 # {"$imagepolicy": "flux-system:snapotter-policy"}

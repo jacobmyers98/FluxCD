@@ -15,6 +15,9 @@ spec:
       labels:
         app: glances
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
       hostPID: true
       automountServiceAccountToken: false
       containers:

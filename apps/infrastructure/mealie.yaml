@@ -17,9 +17,15 @@ spec:
       labels:
         app: mealie
     spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
       containers:
       - name: mealie
         image: ghcr.io/mealie-recipes/mealie:v3.33.0 # {"$imagepolicy": "flux-system:mealie-policy"}
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 9000
         env:

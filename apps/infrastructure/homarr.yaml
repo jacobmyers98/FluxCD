@@ -35,11 +35,16 @@ spec:
       annotations:
         fluxcd.io/image: "homarr-policy"
     spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
       securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
         fsGroup: 1004
       containers:
         - name: homarr
           image: ghcr.io/homarr-labs/homarr:v2.17.1 # {"$imagepolicy": "flux-system:homarr-policy"}
+          securityContext:
+            allowPrivilegeEscalation: false
           imagePullPolicy: Always
           env:
             - name: SECRET_ENCRYPTION_KEY

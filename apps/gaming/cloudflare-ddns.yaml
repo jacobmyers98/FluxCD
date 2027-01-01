@@ -13,7 +13,10 @@ spec:
       labels:
         app: cloudflare-ddns
     spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
       securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
         runAsUser: 1000
         runAsGroup: 1000
       containers:

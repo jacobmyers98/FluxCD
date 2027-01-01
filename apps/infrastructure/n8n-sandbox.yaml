@@ -32,11 +32,18 @@ spec:
       labels:
         app: n8n-sandbox-api
     spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
       initContainers:
       # Generates the API <-> runner mTLS material once (skips if already present)
       - name: generate-certs
         image: n8nio/n8n-sandbox-service-api:1.21.0 # {"$imagepolicy": "flux-system:n8n-sandbox-api-policy"}
         securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
           runAsUser: 0 # Run as root to write into the root-owned hostPath
         command:
         - sh
@@ -48,6 +55,10 @@ spec:
       containers:
       - name: api
         image: n8nio/n8n-sandbox-service-api:1.21.0 # {"$imagepolicy": "flux-system:n8n-sandbox-api-policy"}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
         resources: # idle ~10 Mi / ~0 CPU (2026-11-17)
           requests:
             cpu: 10m

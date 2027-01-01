@@ -35,9 +35,17 @@ spec:
       labels:
         app: searxng
     spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
       containers:
       - name: searxng
         image: searxng/searxng:2027.1.1-07324fe00 # {"$imagepolicy": "flux-system:searxng-policy"}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
         env:
         - name: SEARXNG_SECRET
           value: "9954ccecadf6dd4702947960de1a471aef3cdd18499f0d03225c3c3c9994f6fd"
