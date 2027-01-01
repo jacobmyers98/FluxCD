@@ -24,6 +24,9 @@ spec:
       containers:
       - name: snapotter
         image: snapotter/snapotter:2.4.0 # {"$imagepolicy": "flux-system:snapotter-policy"}
+        env:
+        - name: NVIDIA_VISIBLE_DEVICES
+          value: void # no GPU: after a host driver update it couldn't start until a reboot (2027-01-01)
         ports:
         - containerPort: 1349
         resources:

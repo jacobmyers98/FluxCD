@@ -16,10 +16,18 @@ spec:
         app: vaultwarden-server
         # no exposed=nodeport since 2026-12-04 (NodePort 30009 removed): mTLS rule + policy #10 (d) apply
     spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
       initContainers:
         - name: fix-perms # hands the data dir to container_user (1001:1004)
           image: busybox:1.38.0 # {"$imagepolicy": "flux-system:busybox-policy"}
           securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "DAC_OVERRIDE", "FOWNER"] # only what chown needs
             runAsUser: 0
           command: ["sh", "-c", "chown -R 1001:1004 /data"]
           volumeMounts:
@@ -29,6 +37,9 @@ spec:
         - name: vaultwarden
           image: vaultwarden/server:1.38.0 # {"$imagepolicy": "flux-system:vaultwarden-policy"}
           securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
             runAsUser: 1001 # container_user
             runAsGroup: 1004
           env:
