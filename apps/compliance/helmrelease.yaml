@@ -45,6 +45,7 @@ spec:
       metricsClusterComplianceInfo: true
       metricsConfigAuditInfo: true
       metricsInfraAssessmentInfo: true
+      metricsRbacAssessmentInfo: true # failed role/permission checks (CIS 5.1.x), ~130 series
     # Compliance reports stay on reportType: summary (chart default; the Grafana
     # Security Posture dashboard uses the summary counts).
     resources: # the operator pod itself (not the scan Jobs)
