@@ -40,12 +40,11 @@ spec:
       # Vulnerabilities". Fixable CVEs only (ignoreUnfixed below), so a few thousand series.
       metricsVulnIdEnabled: true
       # Names behind the compliance numbers, for the Grafana "Compliance details" dashboard:
-      # trivy_compliance_info = one series per CIS/NSA/PSS control (~170), and the other two = one
-      # series per failed config check per resource (~2,700) / per node check.
+      # trivy_compliance_info = one series per CIS/NSA/PSS control (~160), trivy_configaudits_info = one
+      # per failed config check per resource (~1,900). The Rbac/Infra versions are left off: they only cover
+      # namespaced Roles, not the ClusterRole / API server / node checks.
       metricsClusterComplianceInfo: true
       metricsConfigAuditInfo: true
-      metricsInfraAssessmentInfo: true
-      metricsRbacAssessmentInfo: true # failed role/permission checks (CIS 5.1.x), ~130 series
     # Compliance reports stay on reportType: summary (chart default; the Grafana
     # Security Posture dashboard uses the summary counts).
     resources: # the operator pod itself (not the scan Jobs)
