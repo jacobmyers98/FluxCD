@@ -35,9 +35,25 @@ spec:
         kind: HelmRepository
         name: teslamate
         namespace: flux-system
+  postRenderers: # the chart has no setting for this
+    - kustomize:
+        patches:
+          - target: {kind: StatefulSet, name: teslamate-postgresql}
+            patch: |
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: false
   install:
     createNamespace: true # create the namespace if it doesn't exist (it does)
   values:
+    automountServiceAccountToken: false # never talks to the Kubernetes API
+    podSecurityContext:
+      seccompProfile:
+        type: RuntimeDefault # block rarely used system calls
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
     podLabels:
       app: teslamate # selected by Cilium policy monitoring-stack-ingress (HTTPS via the Ingress, mTLS from other pods)
     image:
@@ -95,6 +111,13 @@ spec:
         digest: ""
         pullPolicy: IfNotPresent
       primary:
+        podSecurityContext:
+          seccompProfile:
+            type: RuntimeDefault
+        containerSecurityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
         resources:
           requests:
             cpu: 100m
@@ -151,6 +174,7 @@ spec:
       # 2.x refuses clients without a login unless this is set (1.6 allowed them); only pods
       # that the Cilium policy lets in can reach it
       allow_anonymous true
+      connection_messages false # 2.x logs every health check (one per second) otherwise
       listener 9090
       protocol websockets
     podSecurityContext:
