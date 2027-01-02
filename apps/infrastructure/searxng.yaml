@@ -41,7 +41,7 @@ spec:
           type: RuntimeDefault # block rarely used system calls
       containers:
       - name: searxng
-        image: searxng/searxng:2027.1.1-07324fe00 # {"$imagepolicy": "flux-system:searxng-policy"}
+        image: searxng/searxng:2027.1.2-010a6fd67 # {"$imagepolicy": "flux-system:searxng-policy"}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
