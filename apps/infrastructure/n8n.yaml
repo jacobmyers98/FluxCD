@@ -17,11 +17,19 @@ spec:
       labels:
         app: n8n
     spec:
+      automountServiceAccountToken: false # the app never talks to the Kubernetes API
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault # block rarely used system calls
       initContainers:
       # Hands the host volumes to container_user (1001:1004); group-writable so user server (in group 1004) keeps write access
       - name: fix-perms
         image: busybox:1.38.0 # {"$imagepolicy": "flux-system:busybox-policy"}
         securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+            add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID"] # only what chown/chmod needs
           runAsUser: 0
         command: ["sh", "-c", "chown -R 1001:1004 /n8n /files /ollama && chmod -R g+rwX /n8n /files"]
         volumeMounts:
@@ -35,6 +43,9 @@ spec:
       - name: n8n
         image: n8nio/n8n:stable@sha256:99c1425f3661ec39acabcb81d0155957a928e4b56a484c29cf15272bb1153bdc # {"$imagepolicy": "flux-system:n8n-policy"}
         securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
           runAsUser: 1001 # container_user
           runAsGroup: 1004
         ports:
@@ -76,6 +87,10 @@ spec:
       # Version must match n8n: both images follow the "stable" tag (apps/image-automation/dev.yaml)
       - name: n8n-task-runner
         image: n8nio/runners:stable@sha256:50b59dc50e2c07326c24805b42aff73be3021e584ba6ada21412814f1a360d36 # {"$imagepolicy": "flux-system:n8n-runners-policy"}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
         env:
         - name: N8N_RUNNERS_AUTH_TOKEN
           value: "my-secure-random-token" # Matches the n8n token
@@ -87,6 +102,9 @@ spec:
       - name: ollama
         image: ollama/ollama:0.40.26 # {"$imagepolicy": "flux-system:ollama-policy"}
         securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
           runAsUser: 1001 # container_user
           runAsGroup: 1004
         env:
