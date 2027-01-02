@@ -132,7 +132,38 @@ spec:
         kind: HelmRepository
         name: mosquitto
         namespace: flux-system
+  postRenderers: # the chart has no setting for this
+    - kustomize:
+        patches:
+          - target: {kind: Deployment, name: mosquitto}
+            patch: |
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: false
   values:
+    image:
+      tag: "2.1.4-alpine" # {"$imagepolicy": "flux-system:mosquitto-policy:tag"}
+    config: |
+      persistence true
+      persistence_location /mosquitto/data/
+      log_dest stdout
+      listener 1883
+      # 2.x refuses clients without a login unless this is set (1.6 allowed them); only pods
+      # that the Cilium policy lets in can reach it
+      allow_anonymous true
+      listener 9090
+      protocol websockets
+    podSecurityContext:
+      runAsUser: 1883 # the image's mosquitto user; owns /home/server/docker/mosquitto
+      runAsGroup: 1883
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true # it only writes to /mosquitto/data
+      capabilities:
+        drop: ["ALL"]
     service:
       type: ClusterIP # only reachable inside the cluster
       externalTrafficPolicy: null # cleared: the chart's default only makes sense for LoadBalancer/NodePort
