@@ -50,6 +50,9 @@ spec:
     spec:
       template:
         spec:
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
           serviceAccountName: deployment-restarter-sa # run with the permissions above
           containers:
           - name: kubectl

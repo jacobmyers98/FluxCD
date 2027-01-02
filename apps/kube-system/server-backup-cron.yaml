@@ -18,9 +18,18 @@ spec:
     spec:
       template:
         spec:
+          automountServiceAccountToken: false
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
           containers:
           - name: backup-runner
             image: alpine:3.25.1 # {"$imagepolicy": "flux-system:alpine-policy"}
+            securityContext: # still root, but only with the rights rsync needs: read every file, keep owners and modes
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+                add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID"]
             command: ["/bin/sh", "-c"]
             args:
             - |

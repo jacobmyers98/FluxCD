@@ -111,3 +111,9 @@ spec:
       runAsGroup: 1004
       fsGroup: 1004
       runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext: # added to the chart's defaults (read-only root filesystem, not privileged)
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]

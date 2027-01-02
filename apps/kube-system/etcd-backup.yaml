@@ -42,7 +42,10 @@ spec:
       template:
         spec:
           restartPolicy: Never # a failed step = a new pod (counts against backoffLimit)
+          automountServiceAccountToken: false
           securityContext:
+            seccompProfile:
+              type: RuntimeDefault
             runAsUser: 0 # root, to read the client key and write to the root-owned HDD folder
           nodeSelector:
             kubernetes.io/hostname: gameserver # the control-plane node, where etcd runs
@@ -50,6 +53,11 @@ spec:
           initContainers:
           - name: check-disk # same check as weekly-server-backup (server-backup-cron.yaml)
             image: alpine:3.25.1 # {"$imagepolicy": "flux-system:alpine-policy"}
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"] # root owns the files, so it needs no extra rights
             command: ["/bin/sh", "-c"]
             args:
             - |
@@ -72,6 +80,11 @@ spec:
             # Keep the same version as the cluster's etcd
             # (kubectl -n kube-system get pod -l component=etcd -o jsonpath='{..image}').
             image: registry.k8s.io/etcd:3.7.0-0
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"] # root owns the files, so it needs no extra rights
             command:
             - etcdctl
             - --endpoints=https://127.0.0.1:2379
@@ -93,6 +106,11 @@ spec:
               mountPath: /backup
           - name: verify
             image: registry.k8s.io/etcd:3.7.0-0
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"] # root owns the files, so it needs no extra rights
             command: ["etcdutl", "snapshot", "status", "/backup/incoming.db", "-w", "table"]
             resources:
               requests: {cpu: 50m, memory: 64Mi}
@@ -103,6 +121,11 @@ spec:
           containers:
           - name: rotate
             image: alpine:3.25.1 # {"$imagepolicy": "flux-system:alpine-policy"}
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"] # root owns the files, so it needs no extra rights
             command: ["/bin/sh", "-c"]
             args:
             - |

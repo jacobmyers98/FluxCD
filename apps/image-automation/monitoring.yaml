@@ -119,3 +119,32 @@ spec:
   policy:
     semver:
       range: ">=4.4.0 <5.0.0"   # TeslaMate 4.x (HelmRelease values tag; DB migrations run on start)
+
+---
+
+# Mosquitto: only the X.Y.Z-alpine tags (2.1+ is published as alpine only)
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: mosquitto-policy
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: mosquitto
+  filterTags:
+    pattern: '^(?P<version>[0-9]+\.[0-9]+\.[0-9]+)-alpine$'
+    extract: '$version'
+  policy:
+    semver:
+      range: ">=2.1.4 <3.0.0"     # a 3.0 may change its config again
+
+---
+
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: mosquitto
+  namespace: flux-system
+spec:
+  image: docker.io/library/eclipse-mosquitto
+  interval: 6h

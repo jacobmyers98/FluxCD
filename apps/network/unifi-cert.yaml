@@ -41,9 +41,18 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: push
               image: alpine:3.25.1 # {"$imagepolicy": "flux-system:alpine-policy"}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                  add: ["CHOWN", "DAC_OVERRIDE", "FOWNER"] # apk needs these to install openssh
               env:
                 - name: UDM
                   value: "192.168.1.1" # the UDM Pro
